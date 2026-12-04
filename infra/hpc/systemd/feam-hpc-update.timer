@@ -1,0 +1,9 @@
+[Unit]
+Description=Poll the Feather Mesh HPC release channel every fifteen minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

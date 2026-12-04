@@ -1,0 +1,16 @@
+Bootstrap: docker
+From: ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486
+
+%files
+    feather-mesh/target/release/mesh_cli /usr/local/bin/feam
+
+%labels
+    org.opencontainers.image.title Feather Mesh HPC CLI
+    org.opencontainers.image.revision {{ revision }}
+    org.opencontainers.image.version {{ version }}
+
+%runscript
+    exec /usr/local/bin/feam "$@"
+
+%test
+    /usr/local/bin/feam --version
