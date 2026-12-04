@@ -6,11 +6,14 @@ administratively in `.feam/project.toml`.
 
 ## Batch table job
 
+Replace the project, product, column names and output path with those for your
+job. The SDK finds `feam` on `PATH` or uses `FEAM_EXECUTABLE` if set.
+
 ```python
 from feam import Project
 import polars as pl
 
-project = Project.open("/work/client-project", executable="/opt/feam/bin/feam")
+project = Project.open("/work/client-project")
 query = (
     project.scan_table("product://climate/observations", version="v3")
     .filter(pl.col("station_id") == "OTTAWA")

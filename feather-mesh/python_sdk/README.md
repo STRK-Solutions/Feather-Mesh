@@ -32,13 +32,26 @@ already contains the SDK and readers. [HPC image quickstart](../../docs/releases
 `FEAM_EXECUTABLE` can also point to an installed `feam`. Callers may pass
 `executable=` to `Project.open`. The Cargo artifact is named `mesh_cli`.
 
+## Read a table
+
+Create the pilot fixture and set `FEAM_PROJECT` to its `consumer` directory.
+Use `feam` on `PATH` or set `FEAM_EXECUTABLE` in the notebook or job
+environment. [Pilot fixture setup](../../infra/hpc/PILOT.md#run-the-example-locally)
+
 ```python
+import os
+
+import polars as pl
 from feam import Project
 
-project = Project.open("/work/client-project")
-table = project.resolve_table("product://climate/observations", version="v3")
-query = project.scan_table("product://climate/observations", version="v3")
-result = query.filter(...).select(...).collect()
+project = Project.open(os.environ["FEAM_PROJECT"])
+query = project.scan_table("product://climate/stations", version="v1")
+result = (
+    query.filter(pl.col("station") > 1)
+    .select(pl.len().alias("rows"), pl.col("temperature").sum().alias("sum"))
+    .collect()
+)
+print(result.to_dicts())  # [{'rows': 3, 'sum': 39}]
 ```
 
 `query` is a native `polars.LazyFrame` built with `glob=False` from the pinned
