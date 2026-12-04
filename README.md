@@ -49,6 +49,9 @@ Holds image assets used by the documentation and project branding, including the
 Contains CI for Rust, optional feature combinations, Python/Polars/Rasterio/STAC
 integration, terminal workflows, and structural agent-context checks.
 
+For HPC installation, follow the [Apptainer release and cluster update runbook](infra/hpc/README.md).
+It covers signed SIF publication to GHCR, compute-node validation, shared images, and rollback.
+
 ### `.codex/skills/`
 
 Contains the repository's task-specific AI-SDLC guidance. These skills route

@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify and activate the Feather Mesh HPC release
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/feather-mesh/hpc.env
+ExecStart=/usr/bin/env python3 ${FEAM_HPC_TOOLS}/update.py --root ${FEAM_HPC_ROOT} update \
+    --repository ${FEAM_HPC_REPOSITORY} --key ${FEAM_HPC_KEY} \
+    --canary srun $FEAM_HPC_SLURM_ARGS /bin/bash ${FEAM_HPC_TOOLS}/canary.sh \
+    ${FEAM_HPC_PROJECT} ${FEAM_HPC_SERVING} ${FEAM_HPC_PRODUCT} ${FEAM_HPC_VERSION}

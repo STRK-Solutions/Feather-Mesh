@@ -32,6 +32,8 @@ The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines process/IPC/sta
 
 ## Validation
 
+For HPC image releases and cluster updates, follow the [Apptainer runbook](infra/hpc/README.md) and [release workflow](.github/workflows/hpc.yml). Run `python3 -m unittest discover -s infra/hpc/tests -v` from the repository root. Linux registry integration and target-cluster acceptance have separate evidence.
+
 Before finishing Rust changes, run the narrowest useful checks, then broaden as risk increases:
 
 - `cargo fmt -- --check`

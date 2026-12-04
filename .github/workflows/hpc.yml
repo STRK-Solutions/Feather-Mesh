@@ -1,0 +1,102 @@
+name: HPC Apptainer
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hpc.yml'
+      - '.github/workflows/rust.yml'
+      - 'infra/hpc/**'
+      - 'feather-mesh/Cargo.*'
+      - 'feather-mesh/mesh_*/**'
+      - 'feather-mesh/scripts/tui_agent_stage1_demo.sh'
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/rust.yml
+
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s infra/hpc/tests -v
+      - run: bash infra/hpc/install-ci-tools.sh
+      - name: Install the private registry test dependency
+        run: sudo apt-get install -y --no-install-recommends apache2-utils
+      - name: Build the locked CLI for linux/amd64
+        working-directory: feather-mesh
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          cargo +1.94.0 build --locked --release --no-default-features -p mesh_cli
+      - name: Build the SIF and exercise the registry and site updater
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+        run: |
+          revision=$(git rev-parse HEAD)
+          # Override inherited Ubuntu OCI labels with the Feather Mesh release identity.
+          apptainer build --fakeroot --force --build-arg "revision=$revision" --build-arg "version=$VERSION" \
+            "$RUNNER_TEMP/feam.sif" infra/hpc/feam.def
+          bash infra/hpc/tests/registry.sh "$RUNNER_TEMP/feam.sif" "$VERSION" "$revision"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'push'
+        with:
+          name: hpc-sif-amd64
+          path: ${{ runner.temp }}/feam.sif
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [rust, package]
+    runs-on: ubuntu-24.04
+    environment: hpc-release
+    concurrency:
+      group: hpc-ghcr-publisher-amd64
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Require a protected Git tag
+        env:
+          PROTECTED: ${{ github.ref_protected }}
+        run: test "$PROTECTED" = true
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: hpc-sif-amd64
+          path: ${{ runner.temp }}
+      - run: bash infra/hpc/install-ci-tools.sh
+      - name: Sign, verify the registry round trip, and promote
+        env:
+          SIGNING_KEY: ${{ secrets.HPC_SIF_SIGNING_KEY_PEM }}
+          PUBLIC_KEY: ${{ vars.HPC_SIF_PUBLIC_KEY_PEM }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$(mktemp -d)
+          trap 'rm -rf -- "$private"' EXIT
+          printf '%s\n' "${SIGNING_KEY:?missing release key}" > "$private/signing.pem"
+          printf '%s\n' "${PUBLIC_KEY:?missing release public key}" > "$private/public.pem"
+          unset SIGNING_KEY
+          apptainer sign --key "$private/signing.pem" "$RUNNER_TEMP/feam.sif"
+          export DOCKER_CONFIG="$private/registry"
+          mkdir "$DOCKER_CONFIG"
+          export APPTAINER_AUTHFILE="$DOCKER_CONFIG/config.json"
+          printf '%s' "$REGISTRY_TOKEN" | oras login --registry-config "$APPTAINER_AUTHFILE" \
+            --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          unset REGISTRY_TOKEN
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/feather-mesh-hpc"
+          bash infra/hpc/publish.sh "$repo" "$GITHUB_REF_NAME" "$(git rev-parse HEAD)" \
+            "$RUNNER_TEMP/feam.sif" "$private/public.pem" | tee "$RUNNER_TEMP/release-log"
+          tail -n 3 "$RUNNER_TEMP/release-log" >> "$GITHUB_STEP_SUMMARY"
