@@ -33,11 +33,13 @@ def promote(provider, path, request_id):
 def create(root):
     if root.exists() and any(root.iterdir()):
         raise ValueError("fixture directory must be empty")
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     provider, client = root / "provider", root / "consumer"
+    # Supply the promotion-owned root explicitly, even under a build's permissive umask.
+    serving = provider / "serving"
+    serving.mkdir(mode=0o700, parents=True)
     cli(provider, "init", "--namespace", "climate", "--serving-dir", "serving")
     cli(client, "init", "--namespace", "independent")
-    serving = provider / "serving"
     (client / "climate").symlink_to(serving, target_is_directory=True)
     config_file = client / ".feam/project.toml"
     config_file.write_text(config_file.read_text().replace("peers = []", ""))
