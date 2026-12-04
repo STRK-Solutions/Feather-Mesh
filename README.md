@@ -16,7 +16,8 @@ For agent-specific repository guidance, use [`AGENTS.md`](/AGENTS.md). Keep that
 
 For peer data access, start with the [requirements](docs/data_access.md), the settled
 [contract](docs/data_access_contract.md), and the
-[0.2.0 validation record](docs/production_release_0_2_validation.md). The record covers local qualification, the protected Linux release and the six checks that require a target facility.
+[HPC acceptance checklist](docs/data_access_hpc_checklist.md). Source and tests
+establish implemented behavior; target-HPC acceptance remains separate.
 
 ## Repository Overview
 
@@ -33,10 +34,6 @@ Key parts of this directory include:
 - `python_sdk/` for the supported Python adapter used by notebook and batch jobs
 
 See [`feather-mesh/README.md`](/feather-mesh/README.md) for workspace layout, crate boundary notes, build guidance, and the `cargo test` command.
-
-### `diagrams/`
-
-Stores architecture, schema, and workflow visuals used to explain the system design and project direction. These files are useful for understanding the conceptual model without digging into code first.
 
 ### `imgs/`
 
@@ -68,8 +65,11 @@ The product definition document, outlining an in-depth overview of the Feather M
 - If this is your first time in the project, follow [`map.md`](map.md).
 - If you are investigating peer manifests, direct reads, staging, Python, or
   STAC, read the [peer data-access contract](docs/data_access_contract.md).
-- For the TUI or hosted assistant, use the [workspace usage guide](feather-mesh/README.md#optional-project-tui-and-hosted-assistant) and [design](docs/tui_agent_harness_design.md).
+- If you are investigating the TUI or hosted assistant, read the
+  [TUI and agent-harness design](docs/tui_agent_harness_design.md) and use the
+  validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/).
 - For the proposed on-demand browser demo on Ubuntu or disposable cloud compute, with hosted assistance, shared datasets, retained research evidence, and Terraform/Ansible provisioning, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
 - To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- For web demo operations and deployment evidence, see the [web contracts](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md).
-- For architecture context, see the [diagrams](diagrams/), [product definition](Feather_Mesh_PDD_Revised.pdf), and [workspace README](feather-mesh/README.md).
+- W0's [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) are available; deployed services remain later work.
+- If you want architecture context, browse `Feather_Mesh_PDD_Revised.pdf`,
+  [`map.md`](map.md), and [`feather-mesh/README.md`](/feather-mesh/README.md).

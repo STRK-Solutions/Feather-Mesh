@@ -182,6 +182,23 @@ falls back to a legacy `registry.db`:
 cargo run -p mesh_cli --features tui -- tui --project /work/client --agent off
 ```
 
+An optional descriptive source-product catalogue opens in a separate read-only
+`Sources` tab. It does not add entries to the registered product catalog and is
+never treated as `serving/manifest.json`:
+
+```bash
+cargo run -p mesh_cli --features tui -- tui \
+  --project /work/client \
+  --agent off \
+  --source-catalogue ../web_demo/catalogue/aafc/catalogue.json
+```
+
+Inside an already running TUI, load or replace it with
+`:source-catalogue "/absolute/path/to/catalogue.json"`. The loader accepts
+bounded, versioned catalogue files in one directory, rejects symlinks and
+escaping suite references, and displays product shapes without inventing
+versions, assets, checksums, spatial bounds, or publication state.
+
 It supports manifest-backed catalog browsing with per-peer coverage, pinned
 details/lineage/inventory, direct-resolution CLI/SDK examples, peer refresh,
 and reviewed publication/staging/withdrawal. Catalog shows product versions
@@ -204,16 +221,12 @@ unread marker and independent `PgUp`/`PgDn` scrolling. Transcripts are bounded
 to 1 MiB of rendered text, reset on project/profile changes, and are never
 persisted automatically.
 
-Drafts are editable with `:draft` commands. Use `:recover` to reconcile pending
-journal records. The [fixture and walkthrough script](scripts/tui_agent_stage1_demo.sh)
-exercises the synthetic provider and client. The original Stage-1 documents
-preserve the profile and disclosure contract, PTY procedures and measured
-local and hosted results. [Archived contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_contract.md) · [Archived demo](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_demo.md) · [Archived acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_acceptance.md)
-
-For hosted model comparison, see the [archived screening runbook and results](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_model_screening.md).
-The screen exports the Rust tool schemas and simulates results; it does not
-execute peer operations or establish Stage-1 acceptance. Its offline checks are
-`python3 -m unittest discover -s scripts -p test_router_model_screen.py`.
+Profiles, disclosure policy, API-key environment references, bounded tools,
+review semantics, and recovery outcomes are defined in the
+[TUI and agent-harness design](../docs/tui_agent_harness_design.md). Drafts are
+editable with `:draft` commands; `:recover` reconciles pending journal records
+without replay. Runnable terminal, evaluation, and router-screening checks live
+in [`scripts/`](scripts/); live router traffic requires explicit opt-in.
 
 ### Commands
 
