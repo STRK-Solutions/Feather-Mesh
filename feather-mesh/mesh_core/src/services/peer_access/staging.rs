@@ -161,6 +161,14 @@ struct Transaction {
     lock: File,
 }
 
+impl Drop for Transaction {
+    fn drop(&mut self) {
+        // A concurrently forked process may still hold a copy of this file description.
+        // Release ownership when the transaction ends, independently of that descriptor's lifetime.
+        let _ = self.lock.unlock();
+    }
+}
+
 impl Transaction {
     fn open(out: &Path, create: bool) -> PeerResult<Option<Self>> {
         let filename = out
@@ -533,6 +541,21 @@ mod tests {
             .status()
             .unwrap();
         assert_eq!(status.code(), Some(if phase == "limit" { 85 } else { 84 }));
+    }
+
+    #[test]
+    fn finished_transaction_releases_lock_while_a_duplicate_descriptor_is_open() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("data");
+        let transaction = Transaction::open(&out, true).unwrap().unwrap();
+        let inherited = transaction.lock.try_clone().unwrap();
+        assert!(matches!(
+            Transaction::open(&out, false),
+            Err(PeerError::Conflict(_))
+        ));
+        drop(transaction);
+        assert!(Transaction::open(&out, false).unwrap().is_some());
+        drop(inherited);
     }
 
     #[test]
