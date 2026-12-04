@@ -50,6 +50,30 @@ import rasterio
 from rasterio.windows import Window
 from feam import Project
 
+
+def find_data_asset(socket, server):
+    url = ("http://localhost/search?collections=climate--moisture"
+           "&bbox=-76,45,-75,46&limit=1")
+    deadline = time.monotonic() + 10
+    while url:
+        result = subprocess.run([
+            "curl", "--fail", "--silent", "--show-error", "--max-time", "30",
+            "--noproxy", "*", "--unix-socket", str(socket), url,
+        ], capture_output=True, text=True)
+        if result.returncode == 7 and server.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+            continue
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip())
+        page = json.loads(result.stdout)
+        for item in page["features"]:
+            for asset in item["assets"].values():
+                if "data" in asset["roles"]:
+                    return item, asset
+        url = next((link["href"] for link in page["links"] if link["rel"] == "next"), None)
+    raise LookupError("No active moisture data asset matched this footprint")
+
+
 root = Path(os.environ["FEAM_PROJECT"])
 feam = os.environ.get("FEAM_EXECUTABLE", "feam")
 project = Project.open(root, executable=feam)
@@ -57,26 +81,11 @@ with TemporaryDirectory(prefix="feam-", dir="/tmp") as private_dir:
     socket = Path(private_dir) / "stac.sock"
     server = subprocess.Popen([feam, "--project", root, "stac", "serve", "--socket", socket])
     try:
-        deadline = time.monotonic() + 10
-        while not socket.is_socket():
-            if server.poll() is not None or time.monotonic() >= deadline:
-                raise RuntimeError("STAC did not start on the private socket")
-            time.sleep(0.05)
-        response = subprocess.check_output([
-            "curl", "--fail", "--silent", "--show-error", "--max-time", "30",
-            "--noproxy", "*", "--unix-socket", str(socket), "--get",
-            "http://localhost/search", "--data-urlencode", "collections=climate--moisture",
-            "--data-urlencode", "bbox=-76,45,-75,46", "--data-urlencode", "limit=1",
-        ])
+        item, record = find_data_asset(socket, server)
     finally:
         server.terminate()
         server.wait()
 
-items = json.loads(response)["features"]
-if not items:
-    raise LookupError("No active moisture raster matched this footprint")
-item = items[0]
-record = next(a for a in item["assets"].values() if "data" in a["roles"])
 asset = project.resolve_asset(record["feam:product"], version=record["feam:version"],
                               asset=record["feam:asset_id"], verify_integrity=True)
 with rasterio.open(asset.path) as dataset:
@@ -86,7 +95,8 @@ print(item["id"], record["feam:version"], pixels.tolist())
 
 The pilot returns version `v1` and pixels `[[7, 8]]`. The socket has mode
 `0600` inside the notebook user's temporary directory (mode `0700`).
-STAC supplies the identity. The SDK resolves that exact asset using the
+The search follows STAC pages until it finds a data-role asset. If the catalog
+changes during pagination, rerun the cell to start a fresh search. The SDK resolves that exact asset using the
 consumer's current grants and verifies its digest. Rasterio then reads the
 window from the shared file. Record the item ID, manifest revision, version,
 asset digest and job ID alongside scientific outputs. [Workflow receipts](../feather-mesh/python_sdk/README.md#workflow-receipts)
