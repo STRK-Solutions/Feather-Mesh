@@ -23,7 +23,11 @@ pub(super) fn grid(
     let keys = reader
         .get_tag_u16_vec(Tag::GeoKeyDirectoryTag)
         .map_err(|_| invalid())?;
-    if keys[4..].chunks_exact(4).any(|k| k[0] == 1025 && k[3] != 1) {
+    let (entries, _) = keys.get(4..).ok_or_else(invalid)?.as_chunks::<4>();
+    if entries
+        .iter()
+        .any(|entry| entry[0] == 1025 && entry[3] != 1)
+    {
         return Err(invalid());
     }
     let transform = if let Ok(m) = reader.get_tag_f64_vec(Tag::ModelTransformationTag) {

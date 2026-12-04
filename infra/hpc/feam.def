@@ -16,6 +16,13 @@ From: python@sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d3940718328
 
 %post
     set -eu
+    # Rasterio's GDAL wheel links to Debian's libexpat1 (trixie, linux/amd64).
+    deb=$(mktemp --suffix=.deb)
+    python -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' \
+        https://snapshot.debian.org/file/074f4df385e654b2b9aaeda0eeb8be65608b7e22 "$deb"
+    printf '%s  %s\n' feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 "$deb" | sha256sum -c -
+    dpkg -i "$deb"
+    rm "$deb"
     python -m pip install --no-cache-dir --require-hashes -r /opt/feam/readers.lock
     python -m pip wheel --no-cache-dir --no-index --no-deps --no-build-isolation --wheel-dir /opt/feam/wheels /opt/feam/sdk
     python -m pip install --no-index --no-deps /opt/feam/wheels/feam-*.whl
