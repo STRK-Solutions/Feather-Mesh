@@ -51,8 +51,8 @@ If both return versions, you're good to go!
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/STRK-Solutions/dcat_4_hpc.git
-cd dcat_4_hpc/feather-mesh
+git clone https://github.com/STRK-Solutions/Feather-Mesh.git
+cd Feather-Mesh/feather-mesh
 ```
 
 ### 2. Install Dependencies
@@ -157,23 +157,21 @@ The full manifest, metadata, lifecycle, cache, protocol, STAC, integrity, and
 staging contract is in [`docs/data_access_contract.md`](../docs/data_access_contract.md).
 The supported subprocess SDK is [`python_sdk/`](python_sdk/README.md).
 [Notebook and batch-job examples](../docs/data_access_examples.md) show bounded
-Rasterio windows, lazy Polars scans, loopback STAC, provenance, and staging.
+Rasterio windows, lazy Polars scans, private STAC discovery, provenance, and staging.
 
-Run the optional adapter fixtures and integration suite with:
+To build the CLI and run the seven installed-package tests, follow the
+[SDK setup](python_sdk/README.md#install-and-verify-the-sdk). The [fixture generator](mesh_core/tests/data/peer_access/generate_fixtures.py) rebuilds the native format fixtures used by the Rust tests.
 
-```bash
-python3 -m venv /tmp/feam-peer-venv
-/tmp/feam-peer-venv/bin/python -m pip install ./python_sdk[test]
-/tmp/feam-peer-venv/bin/python mesh_core/tests/data/peer_access/generate_fixtures.py
-cargo build --bin mesh_cli
-FEAM_E2E=1 FEAM_EXECUTABLE="$(pwd)/target/debug/mesh_cli" \
-  /tmp/feam-peer-venv/bin/python -m pytest python_sdk/tests
-```
+On shared nodes, start STAC with `feam --project ROOT stac serve --socket PATH`
+in a caller-owned private directory. TCP on `127.0.0.1` is available when all
+processes on the node may see the metadata. Raster bytes are read directly
+under the caller's filesystem permissions.
 
-`feam stac serve --project ROOT [--addr 127.0.0.1:PORT]` starts the read-only,
-unauthenticated STAC endpoint. Core rejects non-`127.0.0.1` bind addresses. It
-returns metadata and local file URIs, never raster bytes; filesystem permissions
-still govern opening those files.
+### Sealed releases and reproducible runs
+
+Version 0.2 adds `release prepare`, `review`, `promote`, `reconcile` and `diff`. Strict resolution verifies every selected asset. Staging records the bytes delivered and `recover-stage` completes an interrupted delivery. `workflow lock`, `resolve`, `record` and `impact` connect native readers to reproducible inputs and outputs.
+
+The signed-image quickstart gives a digest-pinned pull and a scientific smoke test. The pilot includes a Snakemake workflow, a two-project fixture, site identity configuration and a restore procedure. [v0.2.0 quickstart](../docs/releases/v0.2.0.md) · [Facility pilot](../infra/hpc/PILOT.md) · [Compatibility and storage contract](../docs/data_access_contract.md)
 
 ### Optional project TUI and hosted assistant
 
@@ -244,7 +242,8 @@ The implemented command surface is:
 - `teams`
 - `products`
 - `refresh`, `cache status`, `resolve`, and `withdraw` (project-scoped)
-- `stac serve` (project-scoped, unauthenticated and restricted to `127.0.0.1`)
+- `release`, `workflow`, and `recover-stage` (project-scoped)
+- `stac serve` (project-scoped, loopback TCP or a user-isolated Unix socket)
 - `tui` (optional feature, project-scoped)
 
 Global options:
@@ -315,7 +314,7 @@ feather-mesh/
     │   ├── db.rs          # SQLite connection and schema setup
     │   ├── peer.rs        # Public project/peer workflow facade
     │   ├── stac.rs        # Manifest-derived STAC projection
-    │   ├── stac_http.rs   # Unauthenticated, IPv4-loopback-only STAC API
+    │   ├── stac_http.rs   # STAC API over a private Unix socket or IPv4 loopback
     │   ├── models/        # Domain data structures
     │   │   ├── entities/  # Persisted database row models
     │   │   └── new/       # Insertable NewX models

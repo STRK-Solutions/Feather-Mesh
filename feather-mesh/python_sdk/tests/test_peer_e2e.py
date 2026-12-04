@@ -236,3 +236,88 @@ def test_climatology_interval_cli_sdk_schema_http_and_pixels(peer_projects):
     finally:
         process.terminate()
         process.wait(timeout=5)
+
+
+def test_projected_granule_and_mask_on_private_stac_socket(peer_projects):
+    import http.client
+    import tempfile
+    from affine import Affine
+    from rasterio.warp import transform
+
+    provider, client, serving = peer_projects
+    request = metadata_raster("granules", "example.tiff")
+    request["schema_version"] = 2
+    profile = request.pop("raster")
+    profile["semantics"]["period"] = "weekly observation"
+    first = request["assets"][0]
+    first.update(path="datasets/temperature/v1/temperature.tiff", raster=profile)
+    affine = Affine(10_000, 2_000, -8_400_000, 1_000, -9_000, 5_600_000)
+    corners = [(affine.a*i + affine.b*j + affine.c, affine.d*i + affine.e*j + affine.f)
+               for i, j in [(0, 0), (2, 0), (2, 2), (0, 2)]]
+    x, y = transform("EPSG:3857", "EPSG:4326", *zip(*corners))
+    bounds = [min(x), min(y), max(x), max(y)]
+    with rasterio.open(serving / "mask.tiff", "w", driver="GTiff", width=2, height=2,
+                       count=1, dtype="int16", crs="EPSG:3857", transform=affine, nodata=-99) as ds:
+        ds.write(np.array([[1, 0], [1, 1]], dtype="int16"), 1)
+    request["assets"].append(dict(id="quality", path="mask.tiff", role="quality",
+        media_type="image/tiff; application=geotiff", raster=dict(datetime=None,
+        start_datetime="1991-01-01T00:00:00Z", end_datetime="2020-12-31T23:59:59Z",
+        bbox=bounds, semantics={"period": "climatology", "band_1": "quality mask"})))
+    metadata = provider / "granules.json"
+    metadata.write_text(json.dumps(request))
+    args = ["--project", str(provider), "--format", "json", "release"]
+    cli(*args, "init-store")
+    candidate = cli(*args, "prepare", "--metadata", str(metadata))
+    cli(*args, "promote", "--metadata", str(metadata), "--digest", candidate["digest"],
+        "--expected-revision", str(candidate["parent_revision"]), "--request-id", "weekly-granules")
+    selected = Project.open(client, executable=EXE).resolve_asset(
+        "product://climate/temperature", version="granules", asset="quality", verify_integrity=True)
+    assert selected.verification == "verified" and selected.raster["crs"] == "EPSG:3857"
+    with rasterio.open(selected.path) as ds:
+        assert ds.read(1, window=Window(0, 0, 2, 1)).tolist() == [[1, 0]]
+    invalid = json.loads(json.dumps(request))
+    invalid["version"] = "wrong-extent"
+    invalid["assets"][1]["raster"]["bbox"][0] += 0.1
+    with pytest.raises(subprocess.CalledProcessError):
+        publish(provider, serving, invalid, "wrong-extent.json")
+
+    # A short path also works with macOS's Unix socket path-length limit.
+    with tempfile.TemporaryDirectory(dir="/tmp") as private:
+        path = Path(private) / "catalog.sock"
+        cmd = [EXE, "--project", str(client), "stac", "serve", "--socket", str(path)]
+        Path(private).chmod(0o755)
+        assert subprocess.run(cmd, capture_output=True, timeout=5).returncode != 0
+        Path(private).chmod(0o700)
+        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            for _ in range(100):
+                if path.exists():
+                    break
+                time.sleep(.025)
+            assert path.stat().st_mode & 0o777 == 0o600
+            def get_items():
+                with socket.socket(socket.AF_UNIX) as connection:
+                    connection.connect(str(path))
+                    connection.sendall(b"GET /search?collections=climate--temperature&limit=20 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                    response = http.client.HTTPResponse(connection)
+                    response.begin()
+                    assert response.status == 200
+                    return json.load(response)["features"]
+            items = [i for i in get_items() if i["properties"]["feam:version"] == "granules"]
+            assert len(items) == 2
+            mask = next(i for i in items if "quality" in i["assets"])
+            assert mask["properties"]["feam:semantics"]["period"] == "climatology"
+            bands = mask["assets"]["quality"]["bands"]
+            assert bands == [{"data_type":"int16","description":"quality mask","nodata":-99}]
+            vertices = mask["geometry"]["coordinates"][0]
+            assert vertices[0] == vertices[-1]
+            assert sorted((round(a, 6), round(b, 6)) for a, b in vertices[:-1]) == sorted(
+                (round(a, 6), round(b, 6)) for a, b in zip(x, y))
+            schema = json.loads((Path(__file__).parents[2] / "mesh_core/tests/data/peer_access/stac-item-profile-v1.1.0.json").read_text())
+            validate_json_schema(mask, schema)
+            # Revoking the project route must affect the already-running endpoint.
+            (client / ".feam/project.toml").write_text("schema_version=1\nnamespace='consumer'\npeers=[]\n")
+            assert get_items() == []
+        finally:
+            process.terminate()
+            process.wait(timeout=5)

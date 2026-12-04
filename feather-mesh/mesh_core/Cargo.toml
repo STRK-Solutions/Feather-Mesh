@@ -1,9 +1,10 @@
 [package]
 name = "mesh_core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
+libc = "0.2"
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

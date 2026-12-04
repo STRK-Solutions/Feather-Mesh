@@ -61,6 +61,35 @@ fn help_shows_canonical_commands() {
 }
 
 #[test]
+fn production_commands_require_a_project_before_writing_any_state() {
+    let temp = tempdir().unwrap();
+    for args in [
+        &["release", "capabilities"][..],
+        &["workflow", "resolve", "--lock", "missing"],
+        &["recover-stage", "--out", "result"],
+    ] {
+        let output = feam()
+            .current_dir(temp.path())
+            .args(["--format", "json"])
+            .args(args)
+            .assert()
+            .code(3)
+            .get_output()
+            .clone();
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["protocol"], "feam.peer.v1");
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("--project")
+        );
+        assert!(output.stdout.is_empty());
+    }
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn tui_requires_an_explicit_project_and_never_creates_a_legacy_registry() {
     let temp = tempdir().unwrap();
     feam()

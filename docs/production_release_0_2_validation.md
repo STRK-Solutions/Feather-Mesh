@@ -1,0 +1,26 @@
+# Feather Mesh 0.2.0 scientific release qualification
+
+The signed Linux amd64 image was published from protected tag `v0.2.0` at commit `da05fb03c7b50dd042d2445cd2d067611cf4ded1`. The release quickstart records the immutable OCI digest, signed SIF checksum, verification key and expected pilot outputs. [Signed image quickstart](releases/v0.2.0.md)
+
+| Tagged Linux job | What passed |
+| --- | --- |
+| [Production publication](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144811595728) | The publisher signed the SIF, pulled it back by OCI digest, verified the bytes, signature, CLI version and revision, and assigned the version and stable channel tags. |
+| [Package integration](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144809654395) | A disposable registry and test signing key exercised publication, signed offline import, a network-isolated scientific run, queued-job pinning and rollback. |
+| [Peer adapter integration](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144810593588) | The installed SDK exercised native reads and STAC. Snakemake executed the scientific workflow. |
+
+All six target-site checks await a facility allocation, identities and representative data. Record the pinned image digest, node/job IDs and site observations in the [acceptance checklist](data_access_hpc_checklist.md). The [pilot runbook](../infra/hpc/PILOT.md) supplies the commands and expected outcomes.
+
+## Local qualification
+
+| Deliverable | Evidence from the local macOS run, December 3, 2026 |
+| --- | --- |
+| Verification and staging | Missing and mismatched SHA-256 fail strict resolution. A digest-opted-out asset still gets an observed delivery hash. Real child processes exited after copying, syncing the intent, backing up the previous output, installing the payload and writing the receipt. A file-size limit forced an actual write error. Recovery returned matching payload and receipt in each case. |
+| Sealed publication and compatibility | Concurrent promotions of the same reviewed parent produced one commit. Process-loss tests cover partial copy, completed private copy, generation installation, manifest commit and lost acknowledgement. An independently built 0.1.0 client from commit `654e377` read a two-shard v1 reference and rejected a v2 sealed manifest with `malformed_manifest` on the new `sealed` field. The 0.2.0 client reads both formats. |
+| Scientific metadata and access | The installed SDK and real HTTP client exercised the pinned STAC profile, interval and spatial queries, pagination, native lazy Parquet and known Rasterio pixels. A rotated EPSG:3857 quality mask and an EPSG:4326 raster produced separate items on a private Unix socket. Removing the route removed those items on the next request. |
+| Reproducible job and impact | Snakemake 9.27.2 completed the synthetic workflow. After an unrelated publication, the original lock reproduced three rows, sum 39 and pixels `[[7, 8]]` with the same output digest. A correction produced sum 139. The original release's impact query returned the original and replay run IDs. Fresh resolution of its withdrawn version failed. |
+| Restore and performance harness | A clean local restore verified the current released bytes, manifest, POSIX modes and grant export. A stale snapshot failed. The benchmark exercised 1, 8 and 32 concurrent resolvers with metadata/full hashing and empty/prefilled FEAM caches, plus native-path and FEAM reader comparisons. These runs use two small synthetic shards and one node. |
+| Distribution | The SIF definition pairs the CLI and wheel, includes reader and dependency inventories, and defines a native smoke test. Signed offline import and a network-isolated scientific run are wired into the disposable Linux registry test. The portable SDK wheel installed with `--no-index --no-deps` in a fresh environment. The local optimized build targets macOS arm64. This macOS run preceded the Linux build and release signing. |
+
+The final run passed 111 all-feature Rust tests, formatting, Clippy, seven installed-package tests against the optimized CLI, six PTY checks and the manual/fake walkthroughs. Eight operator tests passed on macOS, and the Linux POSIX ACL case is gated to Linux. The synthetic benchmark recorded 492 resolves. At 32 concurrent jobs the metadata-only p95 was 39.3 ms with empty FEAM caches and 36.2 ms with prefilled FEAM caches on this laptop. A terminal recorder test intermittently timed out with its fixed-length mock collector. The fixture now serves retries until the sender acknowledges all four logical events. Eight isolated repetitions and the feature matrix passed. Actual Linux ACLs, facility identity denial, multi-node filesystem semantics and representative I/O require the [target-site checklist](data_access_hpc_checklist.md). A shared index, cross-site transfer and external catalog or lineage exports remain conditional on a measured use case.
+
+The release source, operator workflow and wire format are available for inspection. [Implementation PR checks](https://github.com/STRK-Solutions/Feather-Mesh/pull/73/checks) · [HPC release workflow](../.github/workflows/hpc.yml) · [Wire and storage contract](data_access_contract.md)

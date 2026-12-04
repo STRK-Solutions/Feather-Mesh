@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 
 use serde_json::{Value, json};
 
@@ -27,6 +27,28 @@ pub fn serve(project: Project, bind: SocketAddr) -> PeerResult<()> {
     Ok(())
 }
 
+/// User-isolated metadata transport on shared compute nodes. The private
+/// parent protects the socket from its creation, before chmod is applied.
+pub fn serve_unix(project: Project, path: &std::path::Path) -> PeerResult<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::net::UnixListener;
+    let parent = path
+        .parent()
+        .ok_or_else(|| PeerError::Policy("socket requires a private parent".into()))?;
+    let meta = std::fs::symlink_metadata(parent)?;
+    if !meta.is_dir() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
+        return Err(PeerError::Policy(
+            "socket parent must be caller-owned mode 0700".into(),
+        ));
+    }
+    let listener = UnixListener::bind(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    for connection in listener.incoming() {
+        let _ = respond(project.clone(), connection?);
+    }
+    Ok(())
+}
+
 fn validate_bind_address(bind: SocketAddr) -> PeerResult<()> {
     if bind.ip() != IpAddr::V4(Ipv4Addr::LOCALHOST) {
         return Err(PeerError::Policy(format!(
@@ -36,9 +58,11 @@ fn validate_bind_address(bind: SocketAddr) -> PeerResult<()> {
     Ok(())
 }
 
-fn respond(project: Project, mut stream: TcpStream) -> PeerResult<()> {
+fn respond(project: Project, mut stream: impl Read + Write) -> PeerResult<()> {
     let request = read_request(&mut stream)?;
-    let outcome = route(&project, &request);
+    let outcome = Project::open(project.root())
+        .map_err(internal)
+        .and_then(|current| route(&current, &request));
     match outcome {
         Ok((status, value)) => write_response(&mut stream, status, value),
         Err(HttpError { status, message }) => write_response(
@@ -57,7 +81,7 @@ struct HttpRequest {
     body: Vec<u8>,
 }
 
-fn read_request(stream: &mut TcpStream) -> PeerResult<HttpRequest> {
+fn read_request(stream: &mut impl Read) -> PeerResult<HttpRequest> {
     let mut bytes = Vec::new();
     let mut buffer = [0_u8; 4096];
     let header_end;
@@ -191,7 +215,8 @@ fn landing(base: &str) -> Value {
             {"rel":"self", "href": format!("{base}/"), "type":"application/json"},
             {"rel":"conformance", "href": format!("{base}/conformance"), "type":"application/json"},
             {"rel":"data", "href": format!("{base}/collections"), "type":"application/json"},
-            {"rel":"search", "href": format!("{base}/search"), "type":"application/geo+json"}
+            {"rel":"search", "href": format!("{base}/search"), "method":"GET","type":"application/geo+json"},
+            {"rel":"search", "href": format!("{base}/search"), "method":"POST","type":"application/geo+json"}
         ]
     })
 }
@@ -466,7 +491,7 @@ fn status_name(status: u16) -> &'static str {
         _ => "InternalServerError",
     }
 }
-fn write_response(stream: &mut TcpStream, status: u16, value: Value) -> PeerResult<()> {
+fn write_response(stream: &mut impl Write, status: u16, value: Value) -> PeerResult<()> {
     let body = serde_json::to_vec(&value)?;
     let response = format!(
         "HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",

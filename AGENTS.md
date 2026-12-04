@@ -18,6 +18,8 @@ Peer publication uses authoritative provider `serving/manifest.json` records and
 
 Use [feam-peer-data-access](.codex/skills/feam-peer-data-access/SKILL.md) for publication/manifests, project/peer resolution, cache refresh, SDK, STAC, and peer staging changes, including adapter-only work. Also use [feam-rust-workflow](.codex/skills/feam-rust-workflow/SKILL.md) for Rust, [feam-cli-contract](.codex/skills/feam-cli-contract/SKILL.md) for CLI/protocol changes, and [feam-agent-context-maintainer](.codex/skills/feam-agent-context-maintainer/SKILL.md) when context or component commands change.
 
+For sealed releases, verified staging, workflow receipts, scientific granules and site recovery, see the [facility pilot](infra/hpc/PILOT.md). Production CLI routing lives in `mesh_cli/src/production.rs` and its services in `mesh_core/src/services/peer_access/`. Run the installed SDK and native reader checks, `python infra/hpc/pilot/qualify.py` with `FEAM_EXECUTABLE` set, and the operator tests below. The site checklist requires separate facility evidence.
+
 ## TUI and Agent Harness Routing
 
 For TUI and agent-harness work, read the [design](docs/tui_agent_harness_design.md) and use the validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/). Apply the Rust, CLI, peer-access, and context-maintenance skills above as appropriate; live router traffic requires explicit opt-in.
@@ -31,6 +33,8 @@ The active demo runs on Ubuntu with Cloudflare browser access and OpenRouter. Cl
 The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines process/IPC/state boundaries. [Web validation](web_demo/README.md) and [operator checks](infra/demo/README.md) document runnable schema checks and read-only preflight; use `python infra/demo/scripts/check.py` from the repository root after installing its locked environment. The [W1 private terminal](infra/demo/W1.md) and participant services live in `web_demo/cmd/` with separate gateway, controller, broker, collector, pipeline and reconciler owners. Run `go test -race ./...`, `go vet ./...` and `go build -trimpath ./cmd/...` from `web_demo/` with its pinned Go version. [Identity](web_demo/IDENTITY.md), [broker/accounting](web_demo/BROKER.md) and [Terraform modules](infra/demo/terraform/README.md) document their checks; consult the [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) for measured environment evidence. Implemented components and mock-provider tests do not establish public or cloud readiness.
 
 ## Validation
+
+For HPC image releases and cluster updates, follow the [Apptainer runbook](infra/hpc/README.md) and [release workflow](.github/workflows/hpc.yml). Run `python3 -m unittest discover -s infra/hpc/tests -v` from the repository root. Linux registry integration and target-cluster acceptance have separate evidence.
 
 Before finishing Rust changes, run the narrowest useful checks, then broaden as risk increases:
 
@@ -70,6 +74,9 @@ Implemented commands:
 - `cache`
 - `resolve`
 - `withdraw`
+- `release`
+- `recover-stage`
+- `workflow`
 - `stac`
 - `tui`
 

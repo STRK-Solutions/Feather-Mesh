@@ -6,7 +6,7 @@
 
 This STRK-Solutions repository contains the capstone work for Feather Mesh, an HPC-oriented data catalog / data mesh project. The repo includes the Rust workspace for the Feather Mesh implementation, supporting diagrams, and project documentation.
 
-This root README is intentionally high level. For setup, usage, and implementation details, use the README inside each subproject directory.
+**Deploying on HPC?** The v0.2.0 quickstart gives the signed Linux amd64 image, its checksum and public key, a runnable scientific smoke test, and the upgrade and rollback procedure. [Signed image quickstart](docs/releases/v0.2.0.md)
 
 New to the project? Start with [`map.md`](map.md). It explains the architecture,
 important terminology, document authority, and useful code entry points. The map
@@ -43,6 +43,11 @@ Holds image assets used by the documentation and project branding, including the
 
 Contains CI for Rust, optional feature combinations, Python/Polars/Rasterio/STAC
 integration, terminal workflows, and structural agent-context checks.
+
+For sealed releases, workflow locks, the Snakemake example and provider recovery, see the [scientific HPC pilot](infra/hpc/PILOT.md).
+
+For HPC installation, follow the [Apptainer release and cluster update runbook](infra/hpc/README.md).
+It covers signed SIF publication to GHCR, compute-node validation, shared images, and rollback.
 
 ### `.codex/skills/`
 

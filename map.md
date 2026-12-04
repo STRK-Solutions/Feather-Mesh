@@ -3,6 +3,8 @@
 Updated **2026-09-24** from the local `main` checkout at `d093c47`, after a
 read-only source, test, workplan, and disposable-demo audit.
 
+For the v0.2.0 release, use the [signed HPC image quickstart](docs/releases/v0.2.0.md) and [qualification record](docs/production_release_0_2_validation.md). The September measurements below describe that earlier checkout.
+
 This is a personal orientation map for learning this repository. It is deliberately
 not a universal specification or a new source of truth. When this map disagrees
 with a requirement, contract, source file, or test, follow the authority guide in
@@ -314,11 +316,10 @@ Assets with Feather Mesh identity fields. A standard client can search over
 HTTP, then take the returned identity/local file URI back through the SDK/core
 resolver and let Rasterio open the shared-file-system path.
 
-The server has no application authentication and is metadata-only: it does not
-serve TIFF bytes. Core accepts only the exact IPv4 loopback address `127.0.0.1`,
-so the client must run on the same node and see the same filesystem. Any process
-able to connect on that node can read the catalog metadata; filesystem permissions
-still govern opening the returned raster asset.
+On a shared node use a private Unix socket for STAC metadata. The client and
+service need the same filesystem view. TCP binds only to `127.0.0.1`, where
+any connecting process on that node can read the metadata. Rasterio opens
+the asset under the caller's filesystem permissions. [Notebook example](docs/data_access_examples.md#notebook-raster-discovery-and-windowed-read)
 
 ### How the TUI works without and with a model
 
@@ -390,13 +391,13 @@ P0–P8 phases.
 ### Stage 1: implemented development/demo system
 
 Stage 1 uses the manual TUI plus a provider-neutral harness, deterministic fake
-provider, and an explicitly configured hosted model router. Its contract,
-runbook, and acceptance evidence are:
+provider, and an explicitly configured hosted model router. The following
+links preserve the original Stage-1 contract, runbook, evidence and workplan.
 
-- [`docs/tui_agent_stage1_contract.md`](docs/tui_agent_stage1_contract.md)
-- [`docs/tui_agent_stage1_demo.md`](docs/tui_agent_stage1_demo.md)
-- [`docs/tui_agent_stage1_acceptance.md`](docs/tui_agent_stage1_acceptance.md)
-- [`tui_agent_harness_stage1_workplan.md`](tui_agent_harness_stage1_workplan.md)
+- [`docs/tui_agent_stage1_contract.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_contract.md)
+- [`docs/tui_agent_stage1_demo.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_demo.md)
+- [`docs/tui_agent_stage1_acceptance.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_acceptance.md)
+- [`tui_agent_harness_stage1_workplan.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/tui_agent_harness_stage1_workplan.md)
 
 The recorded final candidate completed 97/100 fresh live held-out requests with
 zero detected unauthorized writes/disclosures, and the final live TUI walkthrough
@@ -406,7 +407,7 @@ hosted model quality. Stage-1 success also does not prove target-HPC behavior.
 ### Stage 2: planned HPC-local inference
 
 Stage 2 is a design direction in
-[`tui_agent_harness_design.md`](tui_agent_harness_design.md), not an implemented
+[`tui_agent_harness_design.md`](docs/tui_agent_harness_design.md), not an implemented
 runtime. It would preserve the same TUI, tool meanings, confirmation boundary,
 and core workflows while replacing hosted inference with a small, pinned,
 quantized model served by an external local process. CPU and GPU remain open
@@ -442,7 +443,7 @@ several distinct controls, and mixing them causes confusion:
 | Manifest registration/lifecycle | Decides what Feather Mesh recognizes as published and active | It is not filesystem access control |
 | `owner_teams` in project config | String allowlist checked during publication | It does not authenticate the caller's OS identity or prove group membership |
 | `classification` and `usage_policy` | Governance/reuse metadata; supported catalog filters may use classification | They are not enforced read-deny policies in the current implementation |
-| STAC loopback restriction | Core rejects every bind address except `127.0.0.1`; STAC itself has no token or login | Loopback does not identify a Unix user, so same-node metadata access is trusted |
+| STAC transport | On shared nodes the socket is mode `0600` in a private directory. TCP binds only to `127.0.0.1`. | Every process that connects can read the metadata. Reserve TCP for a trusted node. |
 | Hosted-model API key | Authenticates the client to the chosen model provider | It never authorizes a Feather Mesh mutation |
 | TUI confirmation binding | Authorizes one concrete prepared local mutation after recheck | A model response cannot supply or reuse the confirmation |
 | Disclosure policy | Limits which bounded context may leave for a hosted model | “Public” metadata is not automatically approved for upload |
@@ -642,9 +643,9 @@ raster into memory.
 
 **STAC**
 The SpatioTemporal Asset Catalog standard. Feather Mesh derives STAC Collections,
-Items, and Assets from active raster manifest records and exposes an unauthenticated
-HTTP API restricted in core to exact IPv4 loopback (`127.0.0.1`). STAC helps
-discovery; Rasterio reads the pixel data under filesystem permissions.
+Items, and Assets from active raster manifest records. The metadata API uses
+a private Unix socket on shared nodes or IPv4 loopback on trusted nodes.
+Rasterio reads the pixels under filesystem permissions.
 
 **Adapter**
 A surface translating shared core behavior for another client. The Python SDK,
@@ -782,11 +783,11 @@ These are the important gaps found by comparing plans/contracts to source/tests.
 They should be treated as findings, not silently explained away by a “complete”
 label.
 
-### High: implementation-status documents contradict each other
+### Reading the September implementation-status records
 
-- [`data_access.md`](data_access.md) still says proposed commands/APIs do not
-  exist and its “current gaps” section describes features that now exist.
-- [`data_access_implementation_workplan.md`](data_access_implementation_workplan.md)
+- The [requirements](docs/data_access.md) include the gap analysis as of
+  September 19. Current reader behavior is documented in the [peer contract](docs/data_access_contract.md).
+- [`data_access_implementation_workplan.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/data_access_implementation_workplan.md)
   opens by saying P0–P8 have not started, leaves all detailed boxes unchecked,
   then ends with P0–P7 “Complete (local)” and P8 local handoff complete/HPC pending.
 - The implementation substantially exists, so the opening/proposal language is
@@ -850,19 +851,18 @@ hosted model, or a SLURM design do not complete those gates.
 Use this order rather than assuming every document describes the same milestone:
 
 1. **Explicit task instructions** decide the requested outcome.
-2. [`data_access.md`](data_access.md) contains confirmed peer-access intent and
+2. [`data_access.md`](docs/data_access.md) contains confirmed peer-access intent and
    requirements; [`docs/data_access_contract.md`](docs/data_access_contract.md)
-   contains the settled implementation contract. The former's opening
-   “not implemented” text and current-gap snapshot are stale; do not treat those
-   sentences as current inventory.
+   contains the settled implementation contract. The gaps in the original
+   requirements were assessed in September 2026.
 3. Current source and tests establish observed behavior. A requirement can still
    demand more than current behavior, and code existence alone does not prove an
    unchecked acceptance criterion.
-4. For the TUI/assistant, use the implemented
-   [`docs/tui_agent_stage1_contract.md`](docs/tui_agent_stage1_contract.md), the
-   [demo runbook](docs/tui_agent_stage1_demo.md), and the
-   [acceptance record](docs/tui_agent_stage1_acceptance.md). The broader
-   [`tui_agent_harness_design.md`](tui_agent_harness_design.md) still contains
+4. For the TUI/assistant, start with the [workspace guide](feather-mesh/README.md#optional-project-tui-and-hosted-assistant). Archived Stage-1 evidence includes the
+   [`docs/tui_agent_stage1_contract.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_contract.md), the
+   [demo runbook](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_demo.md), and the
+   [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_acceptance.md). The broader
+   [`tui_agent_harness_design.md`](docs/tui_agent_harness_design.md) still contains
    proposed Stage-2 behavior and some historical baseline statements.
 5. Workplans explain delivery order and retain execution records. Their opening
    status text or unchecked boxes may predate later implementation, so read the
@@ -951,34 +951,15 @@ What to point out in a demo:
 
 For a manual-only TUI, use `--agent off`. For a live hosted model, first follow
 the private-profile/key/budget steps in the
-[demo runbook](docs/tui_agent_stage1_demo.md); never improvise a production key
+[demo runbook](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_demo.md); never improvise a production key
 in project files or command history.
 
 ### Optional Python/Polars/Rasterio/STAC setup
 
-Use a fresh virtual environment rather than assuming the system Python has the
-extras:
-
-```bash
-python3 -m venv /tmp/feam-sdk-venv
-/tmp/feam-sdk-venv/bin/python -m pip install './python_sdk[table,raster,test]'
-FEAM_E2E=1 FEAM_EXECUTABLE="$(pwd)/target/debug/mesh_cli" \
-  /tmp/feam-sdk-venv/bin/python -m pytest python_sdk/tests
-```
-
-The integration suite covers a native Polars lazy query over only registered
-shards, subprocess success/error behavior, credential-free paginated STAC search,
-identity round-trip, and a known Rasterio window. Start STAC on the enforced
-loopback address:
-
-```bash
-target/debug/mesh_cli \
-  --project '/tmp/feam-stage1-demo/client with spaces' \
-  stac serve --addr 127.0.0.1:8080
-```
-
-`--token-file` no longer exists. A non-`127.0.0.1` address is rejected before the
-listener opens.
+Use the [SDK installation and verification instructions](feather-mesh/python_sdk/README.md#install-and-verify-the-sdk)
+to run the native Polars, STAC and Rasterio tests. The [shared-node notebook
+example](docs/data_access_examples.md#notebook-raster-discovery-and-windowed-read)
+starts a private STAC socket, resolves the discovered asset and reads known pixels.
 
 ## A sensible learning path
 
@@ -997,8 +978,8 @@ listener opens.
    for the user-facing contract.
 6. Use [`docs/data_access_examples.md`](docs/data_access_examples.md) to connect
    the Rust resolver to Python, Polars, Rasterio, and STAC.
-7. Only then branch into the [TUI/agent design](tui_agent_harness_design.md),
-   [Stage-1 contract](docs/tui_agent_stage1_contract.md), and acceptance evidence.
+7. Only then branch into the [TUI/agent design](docs/tui_agent_harness_design.md),
+   [Stage-1 contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_contract.md), and acceptance evidence.
 
 ## Testing and evidence by scope
 
@@ -1082,7 +1063,7 @@ door, while contracts and tests remain the evidence for behavior.
   the TUI review, and finally core. Identify exactly where untrusted model text
   becomes a validated typed proposal and where human authority remains local.
 - Compare the Stage-1 acceptance report with Stage 2 section 9 in
-  [`tui_agent_harness_design.md`](tui_agent_harness_design.md). Everything about
+  [`tui_agent_harness_design.md`](docs/tui_agent_harness_design.md). Everything about
   quantized weights, a local inference process, SLURM allocation, and cluster
   latency is still a measurement/design task rather than current behavior.
 - Work through every row of the

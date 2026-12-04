@@ -1,3 +1,4 @@
+mod production;
 use std::fmt;
 use std::fs;
 use std::path::PathBuf;
@@ -135,6 +136,21 @@ enum Command {
         #[command(subcommand)]
         command: StacCommand,
     },
+    /// Review and promote provider-owned releases.
+    Release {
+        #[command(subcommand)]
+        command: production::Release,
+    },
+    /// Pin inputs and capture workflow execution evidence.
+    Workflow {
+        #[command(subcommand)]
+        command: production::Workflow,
+    },
+    /// Finish an interrupted staging delivery from its local journal.
+    RecoverStage {
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Launch the optional interactive project-scoped terminal UI.
     Tui {
         #[arg(long, value_enum, default_value_t = AgentMode::Off)]
@@ -155,8 +171,10 @@ enum CacheCommand {
 #[derive(Debug, Subcommand)]
 enum StacCommand {
     Serve {
-        #[arg(long, default_value = "127.0.0.1:8080")]
-        addr: std::net::SocketAddr,
+        #[arg(long, conflicts_with = "socket")]
+        addr: Option<std::net::SocketAddr>,
+        #[arg(long)]
+        socket: Option<PathBuf>,
     },
 }
 
@@ -203,9 +221,19 @@ enum AppError {
     Tui(String),
 }
 
+impl Command {
+    fn requires_peer_project(&self) -> bool {
+        matches!(
+            self,
+            Self::Release { .. } | Self::Workflow { .. } | Self::RecoverStage { .. }
+        )
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let peer_machine = cli.project.is_some() && matches!(cli.format, OutputFormat::Json);
+    let peer_machine = (cli.project.is_some() || cli.command.requires_peer_project())
+        && matches!(cli.format, OutputFormat::Json);
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(AppError::Peer(err)) => {
@@ -249,6 +277,13 @@ fn run(cli: Cli) -> Result<(), AppError> {
             agent_profile.clone(),
             source_catalogue.clone(),
         );
+    }
+    if cli.project.is_none() && cli.command.requires_peer_project() {
+        return Err(PeerError::Validation {
+            field: "project".into(),
+            message: "this command requires --project ROOT".into(),
+        }
+        .into());
     }
     if let Some(project_root) = cli.project.clone() {
         run_peer(cli, project_root).map_err(AppError::from)
@@ -444,6 +479,9 @@ fn run_legacy(cli: Cli) -> Result<(), RegistryError> {
         }
         Command::Products => print_products(&service.list_products()?, cli.format),
         Command::Refresh
+        | Command::Release { .. }
+        | Command::Workflow { .. }
+        | Command::RecoverStage { .. }
         | Command::Cache { .. }
         | Command::Resolve { .. }
         | Command::Withdraw { .. }
@@ -541,6 +579,12 @@ fn run_peer(cli: Cli, project_root: PathBuf) -> PeerResult<()> {
                 cli.format,
             )
         }
+        Command::Release { command } => print_peer(&command.run(&project)?, cli.format),
+        Command::Workflow { command } => print_peer(&command.run(&project)?, cli.format),
+        Command::RecoverStage { out } => print_peer(
+            &serde_json::json!({"protocol":peer::PEER_PROTOCOL_VERSION,"receipt":peer::recover_stage(out)?}),
+            cli.format,
+        ),
         Command::Refresh => print_peer(&refresh(&project)?, cli.format),
         Command::Cache {
             command: CacheCommand::Status,
@@ -627,8 +671,14 @@ fn run_peer(cli: Cli, project_root: PathBuf) -> PeerResult<()> {
             print_peer(&teams, cli.format)
         }
         Command::Stac {
-            command: StacCommand::Serve { addr },
-        } => mesh_core::stac_http::serve(project, addr),
+            command: StacCommand::Serve { addr, socket },
+        } => match socket {
+            Some(path) => mesh_core::stac_http::serve_unix(project, &path),
+            None => mesh_core::stac_http::serve(
+                project,
+                addr.unwrap_or_else(|| std::net::SocketAddr::from(([127, 0, 0, 1], 8080))),
+            ),
+        },
         Command::Tui { .. } => unreachable!("TUI dispatch occurs before project routing"),
     }
 }

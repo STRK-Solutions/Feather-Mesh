@@ -13,6 +13,8 @@ class Asset:
     role: str
     size: int
     sha256: str | None
+    verification: str = "unchecked"
+    raster: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ def product_from_wire(value: dict[str, Any]) -> Product:
             role=asset["role"],
             size=asset["size"],
             sha256=asset.get("sha256"),
+            verification=asset.get("verification", "unchecked" if asset.get("sha256") else "digest_unavailable"),
+            raster=asset.get("raster"),
         )
         for asset in value["assets"]
     )
