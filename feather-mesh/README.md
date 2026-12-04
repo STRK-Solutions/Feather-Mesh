@@ -51,8 +51,8 @@ If both return versions, you're good to go!
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/STRK-Solutions/dcat_4_hpc.git
-cd dcat_4_hpc/feather-mesh
+git clone https://github.com/STRK-Solutions/Feather-Mesh.git
+cd Feather-Mesh/feather-mesh
 ```
 
 ### 2. Install Dependencies
@@ -157,29 +157,21 @@ The full manifest, metadata, lifecycle, cache, protocol, STAC, integrity, and
 staging contract is in [`docs/data_access_contract.md`](../docs/data_access_contract.md).
 The supported subprocess SDK is [`python_sdk/`](python_sdk/README.md).
 [Notebook and batch-job examples](../docs/data_access_examples.md) show bounded
-Rasterio windows, lazy Polars scans, loopback STAC, provenance, and staging.
+Rasterio windows, lazy Polars scans, private STAC discovery, provenance, and staging.
 
-Run the optional adapter fixtures and integration suite with:
+To build the CLI and run the seven installed-package tests, follow the
+[SDK setup](python_sdk/README.md#install-and-verify-the-sdk). The [fixture generator](mesh_core/tests/data/peer_access/generate_fixtures.py) rebuilds the native format fixtures used by the Rust tests.
 
-```bash
-python3 -m venv /tmp/feam-peer-venv
-/tmp/feam-peer-venv/bin/python -m pip install ./python_sdk[test]
-/tmp/feam-peer-venv/bin/python mesh_core/tests/data/peer_access/generate_fixtures.py
-cargo build --bin mesh_cli
-FEAM_E2E=1 FEAM_EXECUTABLE="$(pwd)/target/debug/mesh_cli" \
-  /tmp/feam-peer-venv/bin/python -m pytest python_sdk/tests
-```
-
-`feam stac serve --project ROOT [--addr 127.0.0.1:PORT]` starts the read-only,
-unauthenticated STAC endpoint on a trusted node. For a shared node, use `--socket PATH` inside a caller-owned private directory. TCP accepts only `127.0.0.1`. It
-returns metadata and local file URIs, never raster bytes; filesystem permissions
-still govern opening those files.
+On shared nodes, start STAC with `feam --project ROOT stac serve --socket PATH`
+in a caller-owned private directory. TCP on `127.0.0.1` is available when all
+processes on the node may see the metadata. Raster bytes are read directly
+under the caller's filesystem permissions.
 
 ### Sealed releases and reproducible runs
 
 Version 0.2 adds `release prepare`, `review`, `promote`, `reconcile` and `diff`. Strict resolution verifies every selected asset. Staging records the bytes delivered and `recover-stage` completes an interrupted delivery. `workflow lock`, `resolve`, `record` and `impact` connect native readers to reproducible inputs and outputs.
 
-The pilot includes a runnable Snakemake workflow, a two-project local fixture, site identity configuration and a restore procedure. [Facility pilot](../infra/hpc/PILOT.md) · [Compatibility and storage contract](../docs/data_access_contract.md)
+The signed-image quickstart gives a digest-pinned pull and a scientific smoke test. The pilot includes a Snakemake workflow, a two-project fixture, site identity configuration and a restore procedure. [v0.2.0 quickstart](../docs/releases/v0.2.0.md) · [Facility pilot](../infra/hpc/PILOT.md) · [Compatibility and storage contract](../docs/data_access_contract.md)
 
 ### Optional project TUI and hosted assistant
 
@@ -212,17 +204,13 @@ unread marker and independent `PgUp`/`PgDn` scrolling. Transcripts are bounded
 to 1 MiB of rendered text, reset on project/profile changes, and are never
 persisted automatically.
 
-Profiles, disclosure policy, API-key environment references, bounded tools,
-review semantics, and recovery outcomes are defined in
-[the Stage-1 contract](../docs/tui_agent_stage1_contract.md). See the
-[demo runbook](../docs/tui_agent_stage1_demo.md) for a synthetic provider/client
-fixture and the [acceptance record](../docs/tui_agent_stage1_acceptance.md) for
-separate local/live/HPC evidence. Drafts are editable with `:draft` commands;
-`:recover` reconciles pending journal records without replay. The runbook includes
-PTY restoration tests, complete manual/fake walkthroughs and the fixture-backed
-100-task evaluation runner.
+Drafts are editable with `:draft` commands. Use `:recover` to reconcile pending
+journal records. The [fixture and walkthrough script](scripts/tui_agent_stage1_demo.sh)
+exercises the synthetic provider and client. The original Stage-1 documents
+preserve the profile and disclosure contract, PTY procedures and measured
+local and hosted results. [Archived contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_contract.md) · [Archived demo](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_demo.md) · [Archived acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_stage1_acceptance.md)
 
-For hosted model comparison, see the [synthetic screening runbook and results](../docs/tui_agent_model_screening.md).
+For hosted model comparison, see the [archived screening runbook and results](https://github.com/STRK-Solutions/Feather-Mesh/blob/b4f9c7e6f1e90d919e26df8b3e52b527a0f7d70c/docs/tui_agent_model_screening.md).
 The screen exports the Rust tool schemas and simulates results; it does not
 execute peer operations or establish Stage-1 acceptance. Its offline checks are
 `python3 -m unittest discover -s scripts -p test_router_model_screen.py`.
@@ -313,7 +301,7 @@ feather-mesh/
     │   ├── db.rs          # SQLite connection and schema setup
     │   ├── peer.rs        # Public project/peer workflow facade
     │   ├── stac.rs        # Manifest-derived STAC projection
-    │   ├── stac_http.rs   # Unauthenticated, IPv4-loopback-only STAC API
+    │   ├── stac_http.rs   # STAC API over a private Unix socket or IPv4 loopback
     │   ├── models/        # Domain data structures
     │   │   ├── entities/  # Persisted database row models
     │   │   └── new/       # Insertable NewX models

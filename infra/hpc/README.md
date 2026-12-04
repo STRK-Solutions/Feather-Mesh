@@ -6,6 +6,8 @@ A transfer host polls `stable-amd64`, verifies the release, and runs a blocking
 compute-node canary before switching `current.sif` on shared storage. Batch
 jobs can use the installed image with no registry access.
 
+For v0.2.0, start with the digest-pinned download, signature check and expected scientific results. [Signed image quickstart](../../docs/releases/v0.2.0.md)
+
 Provision the transfer host with the public key from its approved release tag. The updater checks the SIF signature with that key. [Release verification key](release-public.pem)
 
 The 0.2.0 image definition packages a matching CLI and SDK wheel, pinned Linux amd64 reader dependencies, installed Python and system package inventories, and a native Parquet/GeoTIFF smoke test. The wheel is under `/opt/feam/wheels`, the locked Rust graph is in `/opt/feam/Cargo.lock`, and `/opt/feam/SHA256SUMS` covers the CLI, wheel and inventories. The Linux packaging workflow exercises signed offline import and the reader pilot in a network-isolated process. The cluster acceptance procedure uses an independently pinned image and site data. [Scientific pilot and recovery](PILOT.md)
@@ -135,6 +137,12 @@ job argument. For example, use
 In the job, use `apptainer exec "$1" feam`
 with the project's bind paths and arguments. The updater retains installed
 images so queued jobs can reopen their original version.
+
+Upgrading to 0.2 readers first keeps v1 manifests readable. The first v2
+publication changes the schema of the entire provider manifest. Before rolling
+a client back to 0.1, verify a v1-compatible provider view with current
+withdrawals and grants. The image rollback below switches the installed
+executable. [Provider upgrade and rollback](../../docs/releases/v0.2.0.md#upgrade-an-existing-provider)
 
 ```bash
 python3 "$tools/update.py" --root "$root" rollback "$previous_oci_digest" --key "$key"

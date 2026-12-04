@@ -28,37 +28,70 @@ still fail at execution time.
 
 ## Notebook raster discovery and windowed read
 
-Start metadata discovery in the same filesystem context and on the same node as
-the notebook. The service has no application authentication and accepts only the
-exact IPv4 loopback address `127.0.0.1`.
-
-```bash
-feam --project /work/client-project stac serve --addr 127.0.0.1:8080
-```
+On a shared compute node, start STAC on a private Unix socket from the notebook.
+The cell below needs the 0.2 CLI on `PATH` (or `FEAM_EXECUTABLE`), the installed
+SDK, Rasterio and curl. Set `FEAM_PROJECT` to the consumer's absolute project
+root in the notebook environment. To reproduce the example with disposable
+data, run the pilot's fixture setup and use its `consumer` directory. The
+notebook and service must see the same mounted files. [Pilot fixture setup](../infra/hpc/PILOT.md#run-the-example-locally)
 
 ```python
-from feam import Project
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+
 import rasterio
 from rasterio.windows import Window
-from pystac_client import Client
+from feam import Project
 
-client = Client.open("http://127.0.0.1:8080")
-item = next(client.search(
-    collections=["climate--temperature"],
-    bbox=[-76, 45, -75, 46],
-    datetime="2026-01-01T00:00:00Z/2026-01-01T00:00:00Z",
-).items())
+root = Path(os.environ["FEAM_PROJECT"])
+feam = os.environ.get("FEAM_EXECUTABLE", "feam")
+project = Project.open(root, executable=feam)
+with TemporaryDirectory(prefix="feam-", dir="/tmp") as private_dir:
+    socket = Path(private_dir) / "stac.sock"
+    server = subprocess.Popen([feam, "--project", root, "stac", "serve", "--socket", socket])
+    try:
+        deadline = time.monotonic() + 10
+        while not socket.is_socket():
+            if server.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("STAC did not start on the private socket")
+            time.sleep(0.05)
+        response = subprocess.check_output([
+            "curl", "--fail", "--silent", "--show-error", "--max-time", "30",
+            "--noproxy", "*", "--unix-socket", str(socket), "--get",
+            "http://localhost/search", "--data-urlencode", "collections=climate--moisture",
+            "--data-urlencode", "bbox=-76,45,-75,46", "--data-urlencode", "limit=1",
+        ])
+    finally:
+        server.terminate()
+        server.wait()
 
-project = Project.open("/work/client-project")
-asset = project.resolve_asset("product://climate/temperature", version="v1", asset="data")
+items = json.loads(response)["features"]
+if not items:
+    raise LookupError("No active moisture raster matched this footprint")
+item = items[0]
+record = next(a for a in item["assets"].values() if "data" in a["roles"])
+asset = project.resolve_asset(record["feam:product"], version=record["feam:version"],
+                              asset=record["feam:asset_id"], verify_integrity=True)
 with rasterio.open(asset.path) as dataset:
-    pixels = dataset.read(1, window=Window(0, 0, 512, 512))
+    pixels = dataset.read(1, window=Window(0, 0, 2, 1))
+print(item["id"], record["feam:version"], pixels.tolist())
 ```
 
-STAC returns metadata and encoded local `file:` URIs; it does not proxy raster
-bytes. Resolve the product/version/asset through Feather Mesh before opening it
-with Rasterio, and record `item.id`, the resolved manifest revision, version,
-asset digest (if supplied), project root, cache status, and job ID with outputs.
+The pilot returns version `v1` and pixels `[[7, 8]]`. The socket has mode
+`0600` inside the notebook user's temporary directory (mode `0700`).
+STAC supplies the identity. The SDK resolves that exact asset using the
+consumer's current grants and verifies its digest. Rasterio then reads the
+window from the shared file. Record the item ID, manifest revision, version,
+asset digest and job ID alongside scientific outputs. [Workflow receipts](../feather-mesh/python_sdk/README.md#workflow-receipts)
+
+On an exclusive node where every connecting process may see the catalog
+metadata, `feam --project "$FEAM_PROJECT" stac serve --addr 127.0.0.1:8080`
+also supports `pystac_client.Client.open("http://127.0.0.1:8080")`.
+The TCP service accepts connections from any user on that node.
 
 ## Explicit staging
 

@@ -6,7 +6,7 @@
 
 This STRK-Solutions repository contains the capstone work for Feather Mesh, an HPC-oriented data catalog / data mesh project. The repo includes the Rust workspace for the Feather Mesh implementation, supporting diagrams, and project documentation.
 
-This root README is intentionally high level. For setup, usage, and implementation details, use the README inside each subproject directory.
+**Deploying on HPC?** The v0.2.0 quickstart gives the signed Linux amd64 image, its checksum and public key, a runnable scientific smoke test, and the upgrade and rollback procedure. [Signed image quickstart](docs/releases/v0.2.0.md)
 
 New to the project? Start with [`map.md`](map.md). It explains the architecture,
 important terminology, document authority, and useful code entry points. The map
@@ -16,7 +16,7 @@ For agent-specific repository guidance, use [`AGENTS.md`](/AGENTS.md). Keep that
 
 For peer data access, start with the [requirements](docs/data_access.md), the settled
 [contract](docs/data_access_contract.md), and the
-[0.2.0 validation record](docs/production_release_0_2_validation.md). The record covers local qualification and links to the target-site acceptance checklist.
+[0.2.0 validation record](docs/production_release_0_2_validation.md). The record covers local qualification, the protected Linux release and the six checks that require a target facility.
 
 ## Repository Overview
 
@@ -58,10 +58,6 @@ Contains the repository's task-specific AI-SDLC guidance. These skills route
 Rust, CLI, peer-access, and context-maintenance work to the correct contracts,
 owners, tests, and validation commands.
 
-### `proposal.md`
-
-Contains project-level written documentation separate from the implementation directories. Use this for broader context on the capstone proposal and framing.
-
 ### `Feather_Mesh_PDD_Revised.pdf`
 
 The product definition document, outlining an in-depth overview of the Feather Mesh product.
@@ -72,10 +68,8 @@ The product definition document, outlining an in-depth overview of the Feather M
 - If this is your first time in the project, follow [`map.md`](map.md).
 - If you are investigating peer manifests, direct reads, staging, Python, or
   STAC, read the [peer data-access contract](docs/data_access_contract.md).
-- If you are investigating the TUI or hosted assistant, read the
-  [Stage-1 contract](docs/tui_agent_stage1_contract.md) and
-  [acceptance record](docs/tui_agent_stage1_acceptance.md).
+- For the TUI or hosted assistant, use the [workspace usage guide](feather-mesh/README.md#optional-project-tui-and-hosted-assistant) and [design](docs/tui_agent_harness_design.md).
 - For the proposed on-demand browser demo on Ubuntu or disposable cloud compute, with hosted assistance, shared datasets, retained research evidence, and Terraform/Ansible provisioning, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
 - To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- W0's [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) are available; deployed services remain later work.
-- If you want architecture context, browse `diagrams/`, `proposal.md`, `Feather_Mesh_PDD_Revised.pdf`, and [`feather-mesh/README.md`](/feather-mesh/README.md).
+- For web demo operations and deployment evidence, see the [web contracts](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md).
+- For architecture context, see the [diagrams](diagrams/), [product definition](Feather_Mesh_PDD_Revised.pdf), and [workspace README](feather-mesh/README.md).

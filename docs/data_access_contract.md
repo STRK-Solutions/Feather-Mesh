@@ -2,7 +2,7 @@
 
 Contract version: **1**. This document is the settled contract for the peer
 data-access implementation. It implements the confirmed requirements in
-[`data_access.md`](../data_access.md); older SQLite-only plans do not define
+[`data_access.md`](data_access.md); older SQLite-only plans do not define
 this interface.
 
 ## Scope and compatibility
@@ -171,12 +171,12 @@ STAC projects active raster release metadata using STAC 1.1.0 and STAC API 1.0.0
 Collection extents span all active versions, and temporal queries use inclusive
 interval overlap with parsed offsets, including open-ended query intervals.
 
-`feam stac serve --project ROOT [--addr 127.0.0.1:PORT]` is an unauthenticated,
-metadata-only service. The core rejects every bind address except the exact IPv4
-loopback address `127.0.0.1`; the port remains configurable and defaults to 8080.
-The intended deployment trusts processes able to connect on the same HPC node;
-there is no Feather Mesh token, login, or per-user STAC authorization. Filesystem
-permissions still govern opening the returned raster assets. The service exposes
+STAC serves metadata without an application login. On a shared node use
+`feam --project ROOT stac serve --socket PATH` in a caller-owned private
+directory. The socket has mode `0600`. For TCP the core accepts only
+`127.0.0.1`, with a configurable port (default 8080). Use TCP only when every
+connecting process on the node may receive the metadata. Filesystem permissions
+govern opening the returned raster assets. The service exposes
 landing, conformance, collections, collection/items, Item Search and deterministic,
 revision-bound pagination. A changed peer/revision causes an old cursor to fail
 with restart-required rather than leak a withdrawn record. Responses contain
@@ -187,7 +187,7 @@ view.
 This is an intentional CLI break from the earlier authenticated prototype.
 `--token-file` is removed and rejected as an unknown argument; clients must stop
 sending bearer credentials. Deployments needing access from another node require
-a site-controlled transport design. On a shared node use the user-isolated Unix transport, `stac serve --socket PATH`. Its socket is mode 0600 in a caller-owned private directory. Each request reloads current project routes. Use the loopback TCP transport only on a node where every connecting process can receive the metadata.
+a site-controlled transport design. Each request reloads current project routes. [Shared-node notebook example](data_access_examples.md#notebook-raster-discovery-and-windowed-read)
 
 ## Validation environment
 

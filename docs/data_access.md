@@ -1,6 +1,6 @@
 # Feather Mesh programmatic peer data access
 
-Assessment and design proposal: **2026-09-19**. This document builds on [map.md](../map.md), the current Rust implementation, and the user's clarified priorities: **Python notebooks and HPC jobs**, accessing peer data through symbolic links inside a project directory; **STAC for TIFF-based raster discovery/access**, and **Polars for tabular products restricted to Parquet**. Proposed APIs and commands below do not exist yet.
+This September 19, 2026 assessment records the requirements for Python notebooks and HPC jobs accessing peer data through project symlinks, including STAC discovery for GeoTIFF and Polars reads for Parquet. Its gap analysis describes the implementation on that date. For shipped v0.2.0 behavior and runnable commands, use the [peer contract](data_access_contract.md), [notebook examples](data_access_examples.md), and [signed image quickstart](releases/v0.2.0.md).
 
 **Confirmed publication model:** a client project's peer symlink points to a specific **serving directory inside a provider's project**. The provider must explicitly register each dataset with the required metadata before Feather Mesh recognizes it. File presence in that directory alone does not publish a dataset. Provider and client are roles in a sharing relationship; a project can perform both roles.
 
@@ -236,7 +236,7 @@ flowchart TB
     G --> F
 ```
 
-## 7. Current product gaps
+## 7. Product gaps at the September 2026 assessment
 
 These findings come from the current source and the earlier runtime probes recorded in [map.md](../map.md). This review did not implement or execute a STAC/Polars integration.
 
