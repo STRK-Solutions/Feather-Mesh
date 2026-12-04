@@ -6,6 +6,8 @@ on:
       - '.github/workflows/hpc.yml'
       - '.github/workflows/rust.yml'
       - 'infra/hpc/**'
+      - 'infra/demo/images/terminal/requirements.lock'
+      - 'feather-mesh/python_sdk/**'
       - 'feather-mesh/Cargo.*'
       - 'feather-mesh/mesh_*/**'
       - 'feather-mesh/scripts/tui_agent_stage1_demo.sh'
@@ -40,7 +42,9 @@ jobs:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
         run: |
           revision=$(git rev-parse HEAD)
-          # Override inherited Ubuntu OCI labels with the Feather Mesh release identity.
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$VERSION" = "v$(feather-mesh/target/release/mesh_cli --version | awk '{print $NF}')"
+          fi
           apptainer build --fakeroot --force --build-arg "revision=$revision" --build-arg "version=$VERSION" \
             "$RUNNER_TEMP/feam.sif" infra/hpc/feam.def
           bash infra/hpc/tests/registry.sh "$RUNNER_TEMP/feam.sif" "$VERSION" "$revision"

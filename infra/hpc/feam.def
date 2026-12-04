@@ -1,16 +1,44 @@
 Bootstrap: docker
-From: ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486
+From: python@sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217
 
 %files
+    feather-mesh/Cargo.lock /opt/feam/Cargo.lock
     feather-mesh/target/release/mesh_cli /usr/local/bin/feam
+    feather-mesh/python_sdk/pyproject.toml /opt/feam/sdk/pyproject.toml
+    feather-mesh/python_sdk/src/feam /opt/feam/sdk/src/feam
+    infra/demo/images/terminal/requirements.lock /opt/feam/readers.lock
+    infra/hpc/recovery.py /opt/feam/recovery.py
+    infra/hpc/pilot/analysis.py /opt/feam/pilot/analysis.py
+    infra/hpc/pilot/fixture.py /opt/feam/pilot/fixture.py
+    infra/hpc/pilot/qualify.py /opt/feam/pilot/qualify.py
+    infra/hpc/pilot/benchmark.py /opt/feam/pilot/benchmark.py
+    infra/hpc/pilot/Snakefile /opt/feam/pilot/Snakefile
+
+%post
+    set -eu
+    python -m pip install --no-cache-dir --require-hashes -r /opt/feam/readers.lock
+    python -m pip wheel --no-cache-dir --no-index --no-deps --no-build-isolation --wheel-dir /opt/feam/wheels /opt/feam/sdk
+    python -m pip install --no-index --no-deps /opt/feam/wheels/feam-*.whl
+    python -m pip check
+    python -m pip freeze --all > /opt/feam/python-packages.txt
+    dpkg-query -W > /opt/feam/system-packages.txt
+    cd /opt/feam
+    sha256sum /usr/local/bin/feam wheels/*.whl readers.lock Cargo.lock python-packages.txt system-packages.txt > SHA256SUMS
 
 %labels
-    org.opencontainers.image.title Feather Mesh HPC CLI
+    org.opencontainers.image.title Feather Mesh HPC CLI and scientific Python SDK
     org.opencontainers.image.revision {{ revision }}
     org.opencontainers.image.version {{ version }}
+
+%environment
+    export FEAM_EXECUTABLE=/usr/local/bin/feam
+    export PYTHONDONTWRITEBYTECODE=1
 
 %runscript
     exec /usr/local/bin/feam "$@"
 
 %test
-    /usr/local/bin/feam --version
+    set -eu
+    (cd /opt/feam && sha256sum -c SHA256SUMS)
+    test "$(feam --version | awk '{print $NF}')" = "$(python -c 'from importlib.metadata import version; print(version("feam"))')"
+    python /opt/feam/pilot/fixture.py

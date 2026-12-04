@@ -436,15 +436,33 @@ mod tests {
         std::fs::write(&token, "a".repeat(43)).unwrap();
         std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o640)).unwrap();
         let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let (finished, done) = mpsc::channel::<()>();
         let worker = thread::spawn(move || {
             let mut events = Vec::new();
-            for index in 0..5 {
-                let (mut stream, _) = listener.accept().unwrap();
+            // The real collector stays available across an uncertain acknowledgement.
+            // Keep the fixture alive until the sender confirms the last event.
+            'connections: loop {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if done.recv_timeout(Duration::from_millis(5))
+                            != Err(mpsc::RecvTimeoutError::Timeout)
+                        {
+                            break;
+                        }
+                        continue;
+                    }
+                    Err(error) => panic!("{error}"),
+                };
+                stream.set_nonblocking(false).unwrap();
                 let mut reader = BufReader::new(stream.try_clone().unwrap());
                 let mut length = 0;
                 loop {
                     let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
+                    if reader.read_line(&mut line).unwrap() == 0 {
+                        continue 'connections;
+                    }
                     if line == "\r\n" {
                         break;
                     }
@@ -456,17 +474,16 @@ mod tests {
                 reader.read_exact(&mut body).unwrap();
                 let event: Value = serde_json::from_slice(&body).unwrap();
                 events.push(event.clone());
-                if index == 0 {
+                if events.len() == 1 {
                     stream.write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
                 } else {
                     let body=json!({"event_id":event["event_id"],"sequence":event["sequence"],"status":"durable"}).to_string();
-                    write!(
-                        stream,
+                    let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         body.len(),
                         body
-                    )
-                    .unwrap();
+                    );
+                    stream.write_all(response.as_bytes()).unwrap();
                 }
             }
             events
@@ -507,9 +524,20 @@ mod tests {
             capture.lost.load(Ordering::Acquire)
         );
         drop(capture);
+        finished.send(()).unwrap();
         let events = worker.join().unwrap();
         assert_eq!(events[0], events[1]);
-        assert_eq!(events[4]["sequence"], 4);
+        let mut acknowledged = std::collections::BTreeMap::new();
+        for event in &events {
+            let sequence = event["sequence"].as_u64().unwrap();
+            if let Some(previous) = acknowledged.insert(sequence, event) {
+                assert_eq!(event, previous);
+            }
+        }
+        assert_eq!(
+            acknowledged.keys().copied().collect::<Vec<_>>(),
+            vec![1, 2, 3, 4]
+        );
         for event in events {
             assert_eq!(event["trust"], "client_reported");
             assert!(valid_id(

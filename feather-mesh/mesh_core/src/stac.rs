@@ -31,6 +31,7 @@ pub struct StacItem {
     pub version: String,
     pub manifest_revision: u64,
     pub bbox: [f64; 4],
+    footprint: Vec<[f64; 2]>,
     pub start_datetime: DateTime<Utc>,
     pub end_datetime: DateTime<Utc>,
     pub value: Value,
@@ -103,7 +104,7 @@ pub fn items(project: &Project) -> PeerResult<Vec<StacItem>> {
             if version.lifecycle != Lifecycle::Active || version.data_kind != DataKind::Raster {
                 continue;
             }
-            let resolved = match resolve(
+            let mut resolved = match resolve(
                 project,
                 &reference(&namespace, &product.id),
                 &version.version,
@@ -115,7 +116,26 @@ pub fn items(project: &Project) -> PeerResult<Vec<StacItem>> {
                 Err(PeerError::PeerUnavailable(_)) | Err(PeerError::Withdrawn(_)) => continue,
                 Err(err) => return Err(err),
             };
-            result.push(item_from_resolved(resolved, revision)?);
+            if resolved.assets.len() > 1 && resolved.assets.iter().all(|a| a.raster.is_some()) {
+                for asset in std::mem::take(&mut resolved.assets) {
+                    let mut one = resolved.clone();
+                    one.raster = asset.raster.clone();
+                    one.assets = vec![asset.clone()];
+                    let mut item = item_from_resolved(one, revision)?;
+                    // A suffix outside the version token alphabet keeps the single-asset IDs stable.
+                    let suffix = asset
+                        .id
+                        .as_bytes()
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<String>();
+                    item.id = format!("{}~{}", item.id, suffix);
+                    item.value["id"] = json!(item.id);
+                    result.push(item);
+                }
+            } else {
+                result.push(item_from_resolved(resolved, revision)?);
+            }
         }
     }
     result.sort_by(|left, right| left.id.cmp(&right.id));
@@ -180,11 +200,47 @@ pub fn item_from_resolved(
             "feam:owner_team": resolved.owner_team,
             "feam:producer": resolved.producer,
             "feam:usage_policy": resolved.usage_policy,
+            "feam:semantics": descriptor.semantics,
             "feam:lineage": resolved.lineage,
         },
         "assets": assets,
         "links": []
     });
+    if let Some(t) = descriptor.transform {
+        // The STAC projection extension uses row-major affine order.
+        value["properties"]["proj:transform"] =
+            json!([t[1], t[2], t[0], t[4], t[5], t[3], 0, 0, 1]);
+        value["properties"]["feam:native_resolution"] = json!([t[1].hypot(t[4]), t[2].hypot(t[5])]);
+        value["geometry"]["coordinates"] = json!([descriptor.footprint]);
+        let bands: Vec<_> = descriptor
+            .band_types
+            .iter()
+            .enumerate()
+            .map(|(index, ty)| {
+                let mut band = json!({"data_type":ty});
+                if let Some(description) = descriptor.semantics.get(&format!("band_{}", index + 1))
+                {
+                    band["description"] = json!(description);
+                }
+                if let Some(raw) = &descriptor.nodata {
+                    let raw = raw.trim_end_matches('\0');
+                    band["nodata"] = match raw.parse::<f64>() {
+                        Ok(v) if v.is_finite() => json!(v),
+                        _ => json!(raw.to_lowercase()),
+                    };
+                }
+                band
+            })
+            .collect();
+        value["properties"]["raster:bands"] = json!(bands);
+        for asset in value["assets"]
+            .as_object_mut()
+            .expect("asset map")
+            .values_mut()
+        {
+            asset["bands"] = json!(bands);
+        }
+    }
     if descriptor.datetime.is_none() {
         value["properties"]["start_datetime"] = json!(descriptor.start_datetime);
         value["properties"]["end_datetime"] = json!(descriptor.end_datetime);
@@ -198,6 +254,7 @@ pub fn item_from_resolved(
         version: resolved.version,
         manifest_revision,
         bbox: descriptor.bbox,
+        footprint: descriptor.footprint.clone(),
         start_datetime,
         end_datetime,
         value,
@@ -326,7 +383,9 @@ pub fn search(
         .iter()
         .filter(|item| {
             collection.is_none_or(|collection| item.collection_id == collection)
-                && bbox.is_none_or(|query| intersects(item.bbox, query))
+                && bbox.is_none_or(|query| {
+                    intersects(item.bbox, query) && footprint_intersects(&item.footprint, query)
+                })
                 && datetime.is_none_or(|query| {
                     matches_datetime(item.start_datetime, item.end_datetime, query)
                 })
@@ -340,6 +399,20 @@ fn intersects(
     [q_left, q_bottom, q_right, q_top]: [f64; 4],
 ) -> bool {
     left <= q_right && right >= q_left && bottom <= q_top && top >= q_bottom
+}
+
+fn footprint_intersects(ring: &[[f64; 2]], [west, south, east, north]: [f64; 4]) -> bool {
+    // The earlier extent check covers the rectangle's two separating axes.
+    // Each edge of the counterclockwise convex granule supplies another.
+    let corners = [[west, south], [east, south], [east, north], [west, north]];
+    ring.windows(2).all(|edge| {
+        let [x, y] = edge[0];
+        let dx = edge[1][0] - x;
+        let dy = edge[1][1] - y;
+        corners
+            .iter()
+            .any(|[qx, qy]| dx * (qy - y) >= dy * (qx - x))
+    })
 }
 
 fn matches_datetime(start: DateTime<Utc>, end: DateTime<Utc>, query: &str) -> bool {
@@ -396,6 +469,14 @@ fn hex(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rotated_grid_excludes_points_only_in_its_bounding_box() {
+        let diamond = [[0., 1.], [1., 0.], [2., 1.], [1., 2.], [0., 1.]];
+        assert!(footprint_intersects(&diamond, [1., 1., 1., 1.]));
+        assert!(!footprint_intersects(&diamond, [0., 0., 0.1, 0.1]));
+        assert!(footprint_intersects(&diamond, [0., 1., 0., 1.]));
+        assert!(footprint_intersects(&[], [0., 0., 0.1, 0.1]));
+    }
     #[test]
     fn local_file_uris_round_trip_spaces_unicode_and_reserved_characters() {
         let path = Path::new("/tmp/with spaces/é#?.tiff");

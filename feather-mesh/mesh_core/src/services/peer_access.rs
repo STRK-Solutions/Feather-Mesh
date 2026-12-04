@@ -19,6 +19,23 @@ use thiserror::Error;
 use tiff::decoder::Decoder;
 use tiff::tags::Tag;
 
+mod audit;
+mod manifest_io;
+mod releases;
+mod science;
+mod staging;
+mod workflow;
+pub use releases::{
+    ReleaseCandidate, SealedRelease, candidate_diff, init_release_store, prepare_release,
+    promote_release, reconcile_release, scientific_diff,
+};
+pub use staging::{DeliveryDigest, StageReceipt, recover_stage, stage};
+pub use workflow::{
+    InputCheck, InputSpec, LockedInput, RunEvidence, RunReceipt, WorkflowLock, affected_runs,
+    lock_inputs, read_document, record_run, resolve_lock, resolve_locked_selection,
+    write_document_new,
+};
+
 pub const PROJECT_SCHEMA_VERSION: u32 = 1;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
 pub const PEER_PROTOCOL_VERSION: &str = "feam.peer.v1";
@@ -149,6 +166,8 @@ pub enum Lifecycle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeerRouteConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_uid: Option<u32>,
     pub alias: String,
     pub namespace: String,
     pub path: PathBuf,
@@ -272,11 +291,13 @@ impl Project {
     pub fn cache_path(&self) -> PathBuf {
         let digest = hex_digest(self.root.to_string_lossy().as_bytes());
         let base = std::env::var_os("FEAM_CACHE_DIR")
+            .filter(|p| !p.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 std::env::temp_dir().join(format!("feam-cache-{}", std::process::id()))
             });
-        base.join(&digest[..16]).join("catalog.json")
+        base.join(format!("{}-{}", unsafe { libc::geteuid() }, &digest[..16]))
+            .join("catalog.json")
     }
 
     fn route_for_namespace(&self, namespace: &str) -> PeerResult<Route> {
@@ -314,6 +335,9 @@ impl Project {
                 peer.alias
             )));
         }
+        if let Some(uid) = peer.promotion_uid {
+            releases::check_authority(&canonical_root, uid)?;
+        }
         Ok(Route {
             displayed_root: configured_path,
             canonical_root,
@@ -346,6 +370,8 @@ pub struct DeclaredAsset {
     pub media_type: String,
     #[serde(default)]
     pub digest_opt_out: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster: Option<RasterPublication>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -357,6 +383,8 @@ pub struct TablePublication {
     pub column_units: BTreeMap<String, String>,
     #[serde(default)]
     pub partition_columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_columns: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -393,6 +421,11 @@ pub struct PublicationRequest {
     pub usage_policy: String,
     pub classification: String,
     pub quality: String,
+    /// Steward-supplied evidence references and retention commitment.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quality_evidence: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until: Option<String>,
     pub assets: Vec<DeclaredAsset>,
     #[serde(default)]
     pub lineage: Vec<LineageReference>,
@@ -409,6 +442,8 @@ fn one() -> u32 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster: Option<RasterDescriptor>,
     pub id: String,
     pub path: PathBuf,
     pub role: String,
@@ -421,10 +456,14 @@ pub struct AssetRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableDescriptor {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub nullable: BTreeMap<String, bool>,
     pub columns: BTreeMap<String, String>,
     pub schema_fingerprint: String,
     pub row_count: i64,
     pub partition_columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_columns: Vec<String>,
     pub column_meanings: BTreeMap<String, String>,
     pub column_units: BTreeMap<String, String>,
 }
@@ -432,6 +471,12 @@ pub struct TableDescriptor {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RasterDescriptor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<[f64; 6]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub footprint: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub band_types: Vec<String>,
     pub width: u32,
     pub height: u32,
     pub color_type: String,
@@ -452,6 +497,8 @@ pub struct RasterDescriptor {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublishedVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<SealedRelease>,
     pub product_id: String,
     pub name: String,
     pub version: String,
@@ -469,6 +516,11 @@ pub struct PublishedVersion {
     pub usage_policy: String,
     pub classification: String,
     pub quality: String,
+    /// Steward-supplied evidence references and retention commitment.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quality_evidence: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until: Option<String>,
     pub assets: Vec<AssetRecord>,
     pub lineage: Vec<LineageReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -478,6 +530,10 @@ pub struct PublishedVersion {
     pub published_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn_by_uid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -539,7 +595,7 @@ pub fn validate_publication(
     let mut parquet_descriptors = Vec::new();
     let mut raster_descriptors = Vec::new();
     for asset in &request.assets {
-        non_blank("assets.id", &asset.id)?;
+        validate_asset_id(&asset.id)?;
         non_blank("assets.role", &asset.role)?;
         non_blank("assets.media_type", &asset.media_type)?;
         if !ids.insert(asset.id.clone()) {
@@ -563,21 +619,44 @@ pub fn validate_publication(
                 asset.path.display()
             )));
         }
+        let mut raster = None;
         match (request.data_kind, request.data_format) {
             (DataKind::Table, DataFormat::Parquet) => {
-                parquet_descriptors.push(inspect_parquet(&canonical)?)
+                if asset.raster.is_some() {
+                    return Err(validation("assets.raster", "only applies to raster data"));
+                }
+                parquet_descriptors.push(inspect_parquet(&canonical)?);
             }
-            (DataKind::Raster, DataFormat::Geotiff) => raster_descriptors.push(inspect_geotiff(
-                &canonical,
-                request.raster.as_ref().expect("validated raster profile"),
-            )?),
+            (DataKind::Raster, DataFormat::Geotiff) => {
+                if asset.raster.is_some() && request.schema_version < 2 {
+                    return Err(validation(
+                        "schema_version",
+                        "per-asset raster profiles require version 2",
+                    ));
+                }
+                let profile = asset
+                    .raster
+                    .as_ref()
+                    .or(request.raster.as_ref())
+                    .expect("validated raster profile");
+                let descriptor = inspect_geotiff(
+                    &canonical,
+                    profile,
+                    request.schema_version >= 2 || request.assets.len() > 1,
+                )?;
+                raster_descriptors.push(descriptor.clone());
+                if request.schema_version >= 2 {
+                    raster = Some(descriptor);
+                }
+            }
             _ => {
                 return Err(PeerError::UnsupportedFormat(
-                    "data_kind/data_format must be table/parquet or raster/geotiff".into(),
+                    "expected table/parquet or raster/geotiff".into(),
                 ));
             }
         }
         assets.push(AssetRecord {
+            raster,
             id: asset.id.clone(),
             path: asset.path.clone(),
             role: asset.role.clone(),
@@ -595,12 +674,17 @@ pub fn validate_publication(
             Some(merge_table_descriptors(
                 parquet_descriptors,
                 request.table.as_ref().expect("validated table profile"),
+                request.schema_version,
             )?),
             None,
         ),
-        DataKind::Raster => (None, Some(merge_raster_descriptors(raster_descriptors)?)),
+        DataKind::Raster => (
+            None,
+            science::aggregate_rasters(raster_descriptors, request.schema_version)?,
+        ),
     };
     Ok(PublishedVersion {
+        sealed: None,
         product_id: request.product_id.clone(),
         name: request.name.clone(),
         version: request.version.clone(),
@@ -617,12 +701,16 @@ pub fn validate_publication(
         usage_policy: request.usage_policy.clone(),
         classification: request.classification.clone(),
         quality: request.quality.clone(),
+        quality_evidence: request.quality_evidence.clone(),
+        retain_until: request.retain_until.clone(),
         assets,
         lineage: request.lineage.clone(),
         table,
         raster,
         published_at: Utc::now().to_rfc3339(),
         withdrawn_at: None,
+        withdrawn_revision: None,
+        withdrawn_by_uid: None,
     })
 }
 
@@ -707,6 +795,7 @@ pub(crate) fn publish_reviewed(
             versions: vec![candidate.clone()],
         });
     }
+    manifest.schema_version = manifest.schema_version.max(request.schema_version);
     manifest.revision += 1;
     manifest.updated_at = Utc::now().to_rfc3339();
     write_manifest_atomic(&manifest_path, &manifest)?;
@@ -771,9 +860,16 @@ pub fn withdraw_with_precondition(
     record.lifecycle = Lifecycle::Withdrawn;
     record.withdrawal_reason = Some(reason.to_string());
     record.withdrawn_at = Some(Utc::now().to_rfc3339());
+    let release_digest = record.sealed.as_ref().map(|s| s.digest.clone());
+    if manifest.schema_version >= 2 {
+        record.withdrawn_revision = Some(manifest.revision + 1);
+        record.withdrawn_by_uid = Some(unsafe { libc::geteuid() });
+    }
     manifest.revision += 1;
     manifest.updated_at = Utc::now().to_rfc3339();
-    write_manifest_atomic(&manifest_path, &manifest)?;
+    let result = write_manifest_atomic(&manifest_path, &manifest);
+    audit::event("withdraw", result.is_ok(), release_digest.as_deref(), None);
+    result?;
     Ok(PublicationResponse {
         protocol: PEER_PROTOCOL_VERSION.into(),
         reference: reference(&manifest.namespace, product_id),
@@ -810,8 +906,19 @@ pub fn withdraw_qualified(
     )
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verification {
+    #[default]
+    Unchecked,
+    DigestUnavailable,
+    Verified,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolvedAsset {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster: Option<RasterDescriptor>,
     pub id: String,
     pub project_access_path: PathBuf,
     pub media_type: String,
@@ -819,10 +926,28 @@ pub struct ResolvedAsset {
     pub size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    #[serde(default)]
+    pub verification: Verification,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Assurance {
+    #[default]
+    RegisteredReference,
+    SealedRelease,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolvedProduct {
+    #[serde(default)]
+    pub assurance: Assurance,
+    #[serde(default)]
+    pub published_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrity_checked_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<SealedRelease>,
     pub protocol: String,
     pub namespace: String,
     pub product_id: String,
@@ -840,6 +965,11 @@ pub struct ResolvedProduct {
     pub usage_policy: String,
     pub classification: String,
     pub quality: String,
+    /// Steward-supplied evidence references and retention commitment.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quality_evidence: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until: Option<String>,
     pub lineage: Vec<LineageReference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table: Option<TableDescriptor>,
@@ -857,10 +987,54 @@ pub fn resolve(
     asset_id: Option<&str>,
     verify_integrity: bool,
 ) -> PeerResult<ResolvedProduct> {
+    let single = asset_id.map(|id| [id]);
+    resolve_inventory(
+        project,
+        qualified_reference,
+        version,
+        single.as_ref().map(|s| s.as_slice()),
+        verify_integrity,
+    )
+}
+
+fn resolve_inventory(
+    project: &Project,
+    qualified_reference: &str,
+    version: &str,
+    asset_ids: Option<&[&str]>,
+    verify_integrity: bool,
+) -> PeerResult<ResolvedProduct> {
+    let result = resolve_current(
+        project,
+        qualified_reference,
+        version,
+        asset_ids,
+        verify_integrity,
+    );
+    audit::event(
+        "resolve",
+        result.is_ok(),
+        result
+            .as_ref()
+            .ok()
+            .and_then(|r| r.sealed.as_ref())
+            .map(|s| s.digest.as_str()),
+        None,
+    );
+    result
+}
+
+fn resolve_current(
+    project: &Project,
+    qualified_reference: &str,
+    version: &str,
+    asset_ids: Option<&[&str]>,
+    verify_integrity: bool,
+) -> PeerResult<ResolvedProduct> {
     let (namespace, product_id) = parse_reference(qualified_reference)?;
     validate_version(version)?;
     let route = project.route_for_namespace(&namespace)?;
-    let manifest_path = route.displayed_root.join("manifest.json");
+    let manifest_path = route.canonical_root.join("manifest.json");
     let manifest = read_manifest_at(&manifest_path, &namespace).map_err(|err| match err {
         PeerError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => {
             PeerError::PeerUnavailable(format!(
@@ -897,18 +1071,17 @@ pub fn resolve(
             qualified_reference, version
         )));
     }
-    let selected: Vec<&AssetRecord> = if let Some(id) = asset_id {
-        vec![
-            record
-                .assets
-                .iter()
-                .find(|asset| asset.id == id)
-                .ok_or_else(|| {
+    let selected: Vec<&AssetRecord> = if let Some(ids) = asset_ids {
+        let inventory: BTreeMap<_, _> = record.assets.iter().map(|a| (a.id.as_str(), a)).collect();
+        ids.iter()
+            .map(|id| {
+                inventory.get(id).copied().ok_or_else(|| {
                     PeerError::DatasetNotRegistered(format!(
                         "asset '{id}' in {qualified_reference} version {version}"
                     ))
-                })?,
-        ]
+                })
+            })
+            .collect::<PeerResult<_>>()?
     } else {
         record.assets.iter().collect()
     };
@@ -928,28 +1101,60 @@ pub fn resolve(
                 asset.id
             )));
         }
-        if verify_integrity
-            && let Some(expected) = &asset.sha256
-            && sha256_file(&canonical)? != *expected
-        {
-            return Err(PeerError::Integrity(format!(
-                "asset '{}' digest changed",
-                asset.id
-            )));
+        if File::open(&canonical).is_err() {
+            return Err(PeerError::Policy(
+                "registered asset is not readable under this identity".into(),
+            ));
         }
+        validate_asset_id(&asset.id)?;
+        let verification = match (&asset.sha256, verify_integrity) {
+            (None, true) => {
+                return Err(PeerError::Integrity(format!(
+                    "asset '{}' has no registered SHA-256",
+                    asset.id
+                )));
+            }
+            (None, false) => Verification::DigestUnavailable,
+            (Some(_), false) => Verification::Unchecked,
+            (Some(expected), true) => {
+                if sha256_file(&canonical)? != *expected {
+                    return Err(PeerError::Integrity(format!(
+                        "asset '{}' digest changed",
+                        asset.id
+                    )));
+                }
+                Verification::Verified
+            }
+        };
         assets.push(ResolvedAsset {
+            raster: asset.raster.clone(),
             id: asset.id.clone(),
             project_access_path,
             media_type: asset.media_type.clone(),
             role: asset.role.clone(),
             size: asset.size,
             sha256: asset.sha256.clone(),
+            verification,
         });
     }
     let cache_refreshed_at = read_cache(project)
         .ok()
         .and_then(|cache| cache.refreshed_at_for(&namespace));
+    releases::check_descriptor(&namespace, record)?;
+    releases::check_storage(&route.canonical_root, record)?;
+    let integrity_verified = !assets.is_empty()
+        && assets
+            .iter()
+            .all(|a| a.verification == Verification::Verified);
     Ok(ResolvedProduct {
+        assurance: if record.sealed.is_some() {
+            Assurance::SealedRelease
+        } else {
+            Assurance::RegisteredReference
+        },
+        published_at: record.published_at.clone(),
+        integrity_checked_at: integrity_verified.then(|| Utc::now().to_rfc3339()),
+        sealed: record.sealed.clone(),
         protocol: PEER_PROTOCOL_VERSION.into(),
         namespace,
         product_id: product_id.to_string(),
@@ -967,12 +1172,14 @@ pub fn resolve(
         usage_policy: record.usage_policy.clone(),
         classification: record.classification.clone(),
         quality: record.quality.clone(),
+        quality_evidence: record.quality_evidence.clone(),
+        retain_until: record.retain_until.clone(),
         lineage: record.lineage.clone(),
         table: record.table.clone(),
         raster: record.raster.clone(),
         cache_refreshed_at,
         freshness: "current".into(),
-        integrity_verified: verify_integrity,
+        integrity_verified,
     })
 }
 
@@ -1027,7 +1234,7 @@ pub fn refresh(project: &Project) -> PeerResult<CacheSnapshot> {
                 };
             }
             match read_manifest_at(
-                &route.displayed_root.join("manifest.json"),
+                &route.canonical_root.join("manifest.json"),
                 &route.namespace,
             ) {
                 Ok(manifest) if manifest.namespace == route.namespace => CachePeerStatus {
@@ -1059,10 +1266,7 @@ pub fn refresh(project: &Project) -> PeerResult<CacheSnapshot> {
         project_namespace: project.namespace().to_string(),
         peers,
     };
-    let cache_path = project.cache_path();
-    if let Some(parent) = cache_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
+    let cache_path = cache_location(project, true)?;
     write_atomic_text(&cache_path, &serde_json::to_vec_pretty(&snapshot)?)?;
     Ok(snapshot)
 }
@@ -1076,8 +1280,62 @@ pub fn cache_status(project: &Project) -> PeerResult<Option<CacheSnapshot>> {
         }
     })
 }
+fn cache_location(project: &Project, create: bool) -> PeerResult<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let path = project.cache_path();
+    let dir = path.parent().expect("cache file has a directory");
+    let base = dir.parent().expect("cache has a configured base");
+    if create {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(base)?;
+    }
+    let uid = unsafe { libc::geteuid() };
+    let meta = fs::symlink_metadata(base)?;
+    let controlled = meta.uid() == uid && meta.mode() & 0o022 == 0;
+    let sticky = (meta.uid() == 0 || meta.uid() == uid) && meta.mode() & 0o1000 != 0;
+    if !meta.is_dir() || (!controlled && !sticky) {
+        return Err(PeerError::Policy(
+            "cache base must be caller-controlled or a trusted sticky directory".into(),
+        ));
+    }
+    if create {
+        match fs::DirBuilder::new().mode(0o700).create(dir) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let meta = fs::symlink_metadata(dir)?;
+    if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+        return Err(PeerError::Policy(
+            "project cache must be caller-owned and private".into(),
+        ));
+    }
+    Ok(path)
+}
+
 fn read_cache(project: &Project) -> PeerResult<CacheSnapshot> {
-    Ok(serde_json::from_slice(&fs::read(project.cache_path())?)?)
+    use std::os::unix::fs::MetadataExt;
+    let path = cache_location(project, false)?;
+    let meta = fs::symlink_metadata(&path)?;
+    if !meta.is_file() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
+        return Err(PeerError::Policy(
+            "invalid cache snapshot permissions".into(),
+        ));
+    }
+    let mut snapshot: CacheSnapshot =
+        serde_json::from_slice(&read_bounded(&path, MAX_MANIFEST_BYTES)?)?;
+    snapshot.peers.retain(|p| {
+        (project.config.serving_dir.is_some() && p.namespace == project.namespace())
+            || project
+                .config
+                .peers
+                .iter()
+                .any(|r| r.namespace == p.namespace)
+    });
+    Ok(snapshot)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1129,7 +1387,7 @@ pub fn list_registered_with_coverage(project: &Project) -> PeerResult<Registered
                 continue;
             }
         };
-        let manifest_path = route.displayed_root.join("manifest.json");
+        let manifest_path = route.canonical_root.join("manifest.json");
         let remaining = MAX_CATALOG_INPUT_BYTES.saturating_sub(input_bytes);
         if fs::metadata(&manifest_path).is_ok_and(|m| m.len() > remaining) {
             return Err(validation(
@@ -1144,16 +1402,13 @@ pub fn list_registered_with_coverage(project: &Project) -> PeerResult<Registered
             });
         let manifest = match loaded {
             Ok(manifest) if manifest.namespace == namespace => manifest,
-            Ok(manifest) => {
+            Ok(_) => {
                 coverage.push(PeerCoverage {
                     namespace,
-                    revision: Some(manifest.revision),
+                    revision: None,
                     observed_at,
                     available: false,
-                    error: Some(format!(
-                        "configured namespace does not match manifest namespace '{}'",
-                        manifest.namespace
-                    )),
+                    error: Some("configured namespace differs from the provider identity".into()),
                 });
                 continue;
             }
@@ -1220,95 +1475,36 @@ pub fn configuration_fingerprint(project: &Project) -> PeerResult<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StageReceipt {
-    pub protocol: String,
-    pub reference: String,
-    pub version: String,
-    pub manifest_revision: u64,
-    pub assets: Vec<ResolvedAsset>,
-    pub output_path: PathBuf,
-    pub retrieved_at: String,
-}
-
-pub fn stage(
-    resolved: &ResolvedProduct,
-    out: impl AsRef<Path>,
-    overwrite: bool,
-) -> PeerResult<StageReceipt> {
-    let out = absolute_path(out.as_ref())?;
-    if resolved.assets.is_empty() {
-        return Err(PeerError::DatasetNotRegistered(
-            "resolved product has no assets".into(),
+fn validate_publication_fields(project: &Project, request: &PublicationRequest) -> PeerResult<()> {
+    if !matches!(request.schema_version, 1 | 2) {
+        return Err(validation(
+            "schema_version",
+            "supported publication schema versions are 1 and 2",
         ));
     }
-    let parent = out
-        .parent()
-        .ok_or_else(|| PeerError::Policy("output has no parent directory".into()))?;
-    if !parent.is_dir() {
-        return Err(PeerError::Policy(format!(
-            "output parent '{}' does not exist",
-            parent.display()
-        )));
+    if request.schema_version < 2
+        && (!request.quality_evidence.is_empty()
+            || request.retain_until.is_some()
+            || request
+                .table
+                .as_ref()
+                .is_some_and(|t| !t.key_columns.is_empty()))
+    {
+        return Err(validation(
+            "schema_version",
+            "quality evidence, retention and table keys require schema 2",
+        ));
     }
-    preflight_stage(resolved, &out, overwrite)?;
-    let nonce = unique_nonce();
-    let temporary = parent.join(format!(".feam-stage-{nonce}"));
-    let temporary_receipt = parent.join(format!(".feam-stage-{nonce}.receipt"));
-    let receipt_path = receipt_path(&out);
-    let result = (|| -> PeerResult<StageReceipt> {
-        if resolved.assets.len() == 1 {
-            fs::copy(&resolved.assets[0].project_access_path, &temporary)?;
-        } else {
-            fs::create_dir(&temporary)?;
-            for asset in &resolved.assets {
-                let destination = temporary.join(&asset.id);
-                fs::copy(&asset.project_access_path, destination)?;
-            }
-        }
-        let receipt = StageReceipt {
-            protocol: PEER_PROTOCOL_VERSION.into(),
-            reference: reference(&resolved.namespace, &resolved.product_id),
-            version: resolved.version.clone(),
-            manifest_revision: resolved.manifest_revision,
-            assets: resolved.assets.clone(),
-            output_path: out.clone(),
-            retrieved_at: Utc::now().to_rfc3339(),
-        };
-        write_atomic_text(&temporary_receipt, &serde_json::to_vec_pretty(&receipt)?)?;
-        let backup = parent.join(format!(".feam-stage-backup-{nonce}"));
-        let had_output = out.exists();
-        if had_output {
-            fs::rename(&out, &backup)?;
-        }
-        if let Err(err) = fs::rename(&temporary, &out) {
-            if had_output {
-                let _ = fs::rename(&backup, &out);
-            }
-            return Err(PeerError::Io(err));
-        }
-        if let Err(err) = fs::rename(&temporary_receipt, &receipt_path) {
-            let _ = remove_any(&out);
-            if had_output {
-                let _ = fs::rename(&backup, &out);
-            }
-            return Err(PeerError::Io(err));
-        }
-        if had_output {
-            remove_any(&backup)?;
-        }
-        Ok(receipt)
-    })();
-    if result.is_err() {
-        let _ = remove_any(&temporary);
-        let _ = fs::remove_file(&temporary_receipt);
+    for (name, evidence) in &request.quality_evidence {
+        non_blank("quality_evidence", name)?;
+        non_blank("quality_evidence", evidence)?;
     }
-    result
-}
-
-fn validate_publication_fields(project: &Project, request: &PublicationRequest) -> PeerResult<()> {
-    if request.schema_version != 1 {
-        return Err(validation("schema_version", "only version 1 is supported"));
+    if request
+        .retain_until
+        .as_ref()
+        .is_some_and(|s| DateTime::parse_from_rfc3339(s).is_err())
+    {
+        return Err(validation("retain_until", "expected an RFC 3339 timestamp"));
     }
     if request.namespace != project.namespace() {
         return Err(PeerError::Policy(format!(
@@ -1355,6 +1551,9 @@ fn validate_publication_fields(project: &Project, request: &PublicationRequest) 
         request.raster.as_ref(),
     ) {
         (DataKind::Table, DataFormat::Parquet, Some(_), None) => {}
+        (DataKind::Raster, DataFormat::Geotiff, None, None)
+            if request.schema_version == 2 && request.assets.iter().all(|a| a.raster.is_some()) => {
+        }
         (DataKind::Raster, DataFormat::Geotiff, None, Some(raster)) => {
             raster_time_bounds(
                 raster.datetime.as_deref(),
@@ -1384,13 +1583,19 @@ fn validate_publication_fields(project: &Project, request: &PublicationRequest) 
     Ok(())
 }
 
-fn inspect_parquet(path: &Path) -> PeerResult<(BTreeMap<String, String>, i64)> {
+type ParquetInspection = (BTreeMap<String, String>, i64, BTreeMap<String, bool>);
+fn inspect_parquet(path: &Path) -> PeerResult<ParquetInspection> {
     let reader = SerializedFileReader::new(File::open(path)?)
         .map_err(|err| PeerError::Parquet(format!("{}: {err}", path.display())))?;
     let metadata = reader.metadata().file_metadata();
     let mut columns = BTreeMap::new();
+    let mut nullable = BTreeMap::new();
     for field in metadata.schema().get_fields() {
         let field = field.as_ref();
+        nullable.insert(
+            field.name().into(),
+            field.get_basic_info().repetition() == parquet::basic::Repetition::OPTIONAL,
+        );
         columns.insert(field.name().to_string(), format!("{:?}", field));
     }
     if columns.is_empty() {
@@ -1399,10 +1604,14 @@ fn inspect_parquet(path: &Path) -> PeerResult<(BTreeMap<String, String>, i64)> {
             path.display()
         )));
     }
-    Ok((columns, metadata.num_rows()))
+    Ok((columns, metadata.num_rows(), nullable))
 }
 
-fn inspect_geotiff(path: &Path, profile: &RasterPublication) -> PeerResult<RasterDescriptor> {
+fn inspect_geotiff(
+    path: &Path,
+    profile: &RasterPublication,
+    detailed: bool,
+) -> PeerResult<RasterDescriptor> {
     let mut decoder = Decoder::new(BufReader::new(File::open(path)?))
         .map_err(|err| PeerError::GeoTiff(format!("{}: {err}", path.display())))?;
     let (width, height) = decoder
@@ -1441,7 +1650,30 @@ fn inspect_geotiff(path: &Path, profile: &RasterPublication) -> PeerResult<Raste
     }
     let nodata = decoder.get_tag_ascii_string(Tag::GdalNodata).ok();
     let crs = epsg_from_geo_keys(&geo_keys).map(|code| format!("EPSG:{code}"));
+    let (transform, footprint, band_types) = if detailed {
+        let (affine, corners) =
+            science::grid(&mut decoder, width, height, crs.as_deref(), profile)?;
+        (Some(affine), corners, science::band_types(&mut decoder)?)
+    } else {
+        (None, Vec::new(), Vec::new())
+    };
+    let bbox = if footprint.is_empty() {
+        profile.bbox
+    } else {
+        footprint.iter().fold(
+            [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ],
+            |b, [x, y]| [b[0].min(*x), b[1].min(*y), b[2].max(*x), b[3].max(*y)],
+        )
+    };
     Ok(RasterDescriptor {
+        footprint,
+        band_types,
+        transform,
         width,
         height,
         color_type,
@@ -1451,7 +1683,7 @@ fn inspect_geotiff(path: &Path, profile: &RasterPublication) -> PeerResult<Raste
         datetime: profile.datetime.clone(),
         start_datetime: profile.start_datetime.clone(),
         end_datetime: profile.end_datetime.clone(),
-        bbox: profile.bbox,
+        bbox,
         semantics: profile.semantics.clone(),
     })
 }
@@ -1493,22 +1725,26 @@ pub fn raster_time_bounds(
 fn epsg_from_geo_keys(keys: &[u16]) -> Option<u16> {
     // GeoKeyDirectory entries are key id, TIFF tag location, count, value.
     let (entries, _) = keys.get(4..)?.as_chunks::<4>();
-    entries.iter().find_map(|entry| {
-        (matches!(entry[0], 2048 | 3072) && entry[1] == 0 && entry[2] == 1).then_some(entry[3])
+    [3072, 2048].into_iter().find_map(|key| {
+        entries
+            .iter()
+            .find(|e| e[0] == key && e[1] == 0 && e[2] == 1)
+            .map(|e| e[3])
     })
 }
 
 fn merge_table_descriptors(
-    descriptors: Vec<(BTreeMap<String, String>, i64)>,
+    descriptors: Vec<ParquetInspection>,
     declared: &TablePublication,
+    schema: u32,
 ) -> PeerResult<TableDescriptor> {
-    let Some((columns, first_rows)) = descriptors.first() else {
+    let Some((columns, _, nullable)) = descriptors.first() else {
         return Err(validation(
             "assets",
             "must declare at least one table asset",
         ));
     };
-    for (candidate, _) in descriptors.iter().skip(1) {
+    for (candidate, _, _) in descriptors.iter().skip(1) {
         if candidate != columns {
             return Err(PeerError::Parquet(
                 "declared shards have incompatible physical schemas".into(),
@@ -1539,26 +1775,31 @@ fn merge_table_descriptors(
             ));
         }
     }
-    let row_count = descriptors.iter().map(|(_, rows)| rows).sum::<i64>();
+    let mut keys = BTreeSet::new();
+    for key in &declared.key_columns {
+        if !keys.insert(key) || !columns.contains_key(key) {
+            return Err(validation(
+                "table.key_columns",
+                "keys must be distinct physical columns",
+            ));
+        }
+    }
+    let row_count = descriptors.iter().map(|(_, rows, _)| rows).sum::<i64>();
     let schema_fingerprint = hex_digest(serde_json::to_string(columns)?.as_bytes());
-    let _ = first_rows;
     Ok(TableDescriptor {
+        nullable: if schema >= 2 {
+            nullable.clone()
+        } else {
+            BTreeMap::new()
+        },
         columns: columns.clone(),
         schema_fingerprint,
         row_count,
         partition_columns: declared.partition_columns.clone(),
+        key_columns: declared.key_columns.clone(),
         column_meanings: declared.column_meanings.clone(),
         column_units: declared.column_units.clone(),
     })
-}
-
-fn merge_raster_descriptors(
-    mut descriptors: Vec<RasterDescriptor>,
-) -> PeerResult<RasterDescriptor> {
-    descriptors
-        .drain(..)
-        .next()
-        .ok_or_else(|| validation("assets", "must declare at least one raster asset"))
 }
 
 fn recheck_candidate(serving_root: &Path, candidate: &PublishedVersion) -> PeerResult<()> {
@@ -1583,25 +1824,60 @@ fn recheck_candidate(serving_root: &Path, candidate: &PublishedVersion) -> PeerR
     Ok(())
 }
 
-fn read_manifest_at(path: &Path, _expected_namespace: &str) -> PeerResult<ServingManifest> {
+fn read_manifest_at(path: &Path, expected_namespace: &str) -> PeerResult<ServingManifest> {
     if !path.exists() {
         return Err(PeerError::NotFound(format!(
             "manifest '{}'",
             path.display()
         )));
     }
-    parse_manifest(&read_bounded(path, MAX_MANIFEST_BYTES)?)
+    let manifest = parse_manifest(&read_bounded(path, MAX_MANIFEST_BYTES)?)?;
+    if manifest.namespace != expected_namespace {
+        return Err(PeerError::Policy(
+            "configured namespace does not match manifest namespace".into(),
+        ));
+    }
+    Ok(manifest)
 }
 
 fn parse_manifest(bytes: &[u8]) -> PeerResult<ServingManifest> {
-    let manifest: ServingManifest = serde_json::from_slice(bytes)?;
-    if manifest.schema_version != MANIFEST_SCHEMA_VERSION {
-        return Err(validation(
+    #[derive(Deserialize)]
+    struct Header {
+        schema_version: u32,
+    }
+    let unsupported = |v| {
+        validation(
             "manifest.schema_version",
-            "unsupported manifest schema version",
-        ));
+            format!("schema {v} requires a compatible feam reader; this release supports 1 and 2"),
+        )
+    };
+    let manifest: ServingManifest = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(error) => {
+            if let Ok(header) = serde_json::from_slice::<Header>(bytes)
+                && !matches!(header.schema_version, 1 | 2)
+            {
+                return Err(unsupported(header.schema_version));
+            }
+            return Err(error.into());
+        }
+    };
+    if !matches!(manifest.schema_version, 1 | 2) {
+        return Err(unsupported(manifest.schema_version));
     }
     validate_namespace(&manifest.namespace)?;
+    if manifest.schema_version == 1
+        && manifest
+            .products
+            .iter()
+            .flat_map(|p| &p.versions)
+            .any(|v| v.sealed.is_some() || v.assets.iter().any(|a| a.raster.is_some()))
+    {
+        return Err(validation(
+            "manifest.schema_version",
+            "sealed and per-asset descriptors require manifest schema 2",
+        ));
+    }
     Ok(manifest)
 }
 
@@ -1626,35 +1902,68 @@ fn write_manifest_atomic(path: &Path, manifest: &ServingManifest) -> PeerResult<
 
 struct ManifestLock {
     path: PathBuf,
+    _directory: File,
 }
 impl ManifestLock {
     fn acquire(manifest: &Path, timeout: Duration) -> PeerResult<Self> {
-        let path = manifest.with_file_name(".feam-manifest.lock");
+        let parent = manifest
+            .parent()
+            .ok_or_else(|| validation("manifest", "missing parent"))?;
+        let directory = File::open(parent)?;
+        let path = parent.join(".feam-manifest.lock");
         let started = Instant::now();
         loop {
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(mut file) => {
-                    writeln!(
-                        file,
-                        "pid={} created_at={}",
-                        std::process::id(),
-                        Utc::now().to_rfc3339()
-                    )?;
-                    file.sync_all()?;
-                    return Ok(Self { path });
+            match directory.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) if started.elapsed() < timeout => {
+                    thread::sleep(Duration::from_millis(30))
                 }
-                Err(err)
-                    if err.kind() == std::io::ErrorKind::AlreadyExists
-                        && started.elapsed() < timeout =>
-                {
-                    thread::sleep(Duration::from_millis(50))
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    return Err(PeerError::LockTimeout(path.display().to_string()));
                 }
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    return Err(PeerError::LockTimeout(path.to_string_lossy().into_owned()));
-                }
-                Err(err) => return Err(PeerError::Io(err)),
+                Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
             }
         }
+        // Older writers honor this create-new marker. Publish its complete
+        // ownership signature atomically, so a new writer can recognize a
+        // crashed participating writer while holding the kernel directory lock.
+        const MARKER: &[u8] = b"feam.directory-lock.v2\n";
+        let tmp = parent.join(format!(
+            ".feam-lock-{}-{}",
+            std::process::id(),
+            unique_nonce()
+        ));
+        let mut file = OpenOptions::new().create_new(true).write(true).open(&tmp)?;
+        file.write_all(MARKER)?;
+        file.sync_all()?;
+        let result = loop {
+            match fs::hard_link(&tmp, &path) {
+                Ok(()) => break Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    match read_bounded(&path, 512) {
+                        Ok(bytes) if bytes == MARKER => {
+                            fs::remove_file(&path)?;
+                            continue;
+                        }
+                        Err(PeerError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                            continue;
+                        }
+                        _ => (),
+                    }
+                    if started.elapsed() >= timeout {
+                        break Err(PeerError::LockTimeout(path.display().to_string()));
+                    }
+                    thread::sleep(Duration::from_millis(30));
+                }
+                Err(e) => break Err(e.into()),
+            }
+        };
+        fs::remove_file(tmp)?;
+        result?;
+        Ok(Self {
+            path,
+            _directory: directory,
+        })
     }
 }
 impl Drop for ManifestLock {
@@ -1723,7 +2032,7 @@ pub(crate) fn preflight_stage(
             out.display()
         )));
     }
-    if out.exists() && !overwrite {
+    if (out.exists() || receipt.exists()) && !overwrite {
         return Err(PeerError::Policy(format!(
             "destination exists: {}",
             out.display()
@@ -1812,15 +2121,18 @@ fn write_atomic_text(path: &Path, bytes: &[u8]) -> PeerResult<()> {
         path.file_name().unwrap_or_default().to_string_lossy(),
         unique_nonce()
     ));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&temporary, path)?;
-    Ok(())
+    let mut file = manifest_io::temporary(&temporary, path)?;
+    let result = (|| -> PeerResult<()> {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)?;
+        File::open(parent)?.sync_all()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temporary);
+    }
+    result
 }
 fn unique_nonce() -> String {
     SystemTime::now()
@@ -1850,11 +2162,19 @@ fn validate_relative_path(path: &Path, field: &str) -> PeerResult<()> {
     }
     Ok(())
 }
+
+fn validate_asset_id(id: &str) -> PeerResult<()> {
+    non_blank("assets.id", id)?;
+    if Path::new(id).file_name() != Some(id.as_ref()) || id.contains(['/', '\\', '\0']) {
+        return Err(validation("assets.id", "must be a single filename"));
+    }
+    Ok(())
+}
 fn validate_project_config(config: &ProjectConfig) -> PeerResult<()> {
-    if config.schema_version != PROJECT_SCHEMA_VERSION {
+    if !matches!(config.schema_version, 1 | 2) {
         return Err(validation(
             "schema_version",
-            "only project schema version 1 is supported",
+            "supported project schema versions are 1 and 2",
         ));
     }
     validate_namespace(&config.namespace)?;
@@ -1873,6 +2193,12 @@ fn validate_project_config(config: &ProjectConfig) -> PeerResult<()> {
     let mut namespaces = BTreeSet::new();
     let mut aliases = BTreeSet::new();
     for peer in &config.peers {
+        if peer.promotion_uid.is_some() && config.schema_version < 2 {
+            return Err(validation(
+                "schema_version",
+                "a pinned promotion UID needs project schema 2",
+            ));
+        }
         non_blank("peers.alias", &peer.alias)?;
         validate_namespace(&peer.namespace)?;
         if peer.namespace == config.namespace {

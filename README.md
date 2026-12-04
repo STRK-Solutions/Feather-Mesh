@@ -16,9 +16,7 @@ For agent-specific repository guidance, use [`AGENTS.md`](/AGENTS.md). Keep that
 
 For peer data access, start with the [requirements](docs/data_access.md), the settled
 [contract](docs/data_access_contract.md), and the
-[implementation workplan](data_access_implementation_workplan.md). The workplan's
-execution record distinguishes locally delivered behavior from target-HPC
-acceptance that is still pending.
+[0.2.0 validation record](docs/production_release_0_2_validation.md). The record covers local qualification and links to the target-site acceptance checklist.
 
 ## Repository Overview
 
@@ -48,6 +46,8 @@ Holds image assets used by the documentation and project branding, including the
 
 Contains CI for Rust, optional feature combinations, Python/Polars/Rasterio/STAC
 integration, terminal workflows, and structural agent-context checks.
+
+For sealed releases, workflow locks, the Snakemake example and provider recovery, see the [scientific HPC pilot](infra/hpc/PILOT.md).
 
 For HPC installation, follow the [Apptainer release and cluster update runbook](infra/hpc/README.md).
 It covers signed SIF publication to GHCR, compute-node validation, shared images, and rollback.

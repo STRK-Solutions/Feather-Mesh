@@ -171,9 +171,15 @@ FEAM_E2E=1 FEAM_EXECUTABLE="$(pwd)/target/debug/mesh_cli" \
 ```
 
 `feam stac serve --project ROOT [--addr 127.0.0.1:PORT]` starts the read-only,
-unauthenticated STAC endpoint. Core rejects non-`127.0.0.1` bind addresses. It
+unauthenticated STAC endpoint on a trusted node. For a shared node, use `--socket PATH` inside a caller-owned private directory. TCP accepts only `127.0.0.1`. It
 returns metadata and local file URIs, never raster bytes; filesystem permissions
 still govern opening those files.
+
+### Sealed releases and reproducible runs
+
+Version 0.2 adds `release prepare`, `review`, `promote`, `reconcile` and `diff`. Strict resolution verifies every selected asset. Staging records the bytes delivered and `recover-stage` completes an interrupted delivery. `workflow lock`, `resolve`, `record` and `impact` connect native readers to reproducible inputs and outputs.
+
+The pilot includes a runnable Snakemake workflow, a two-project local fixture, site identity configuration and a restore procedure. [Facility pilot](../infra/hpc/PILOT.md) · [Compatibility and storage contract](../docs/data_access_contract.md)
 
 ### Optional project TUI and hosted assistant
 
@@ -235,7 +241,8 @@ The implemented command surface is:
 - `teams`
 - `products`
 - `refresh`, `cache status`, `resolve`, and `withdraw` (project-scoped)
-- `stac serve` (project-scoped, unauthenticated and restricted to `127.0.0.1`)
+- `release`, `workflow`, and `recover-stage` (project-scoped)
+- `stac serve` (project-scoped, loopback TCP or a user-isolated Unix socket)
 - `tui` (optional feature, project-scoped)
 
 Global options:

@@ -34,3 +34,25 @@ callers use `resolve_asset(...)` and pass its local path to Rasterio.
 The protocol is `feam.peer.v1`. Success is one stdout JSON object; failure is a
 structured stderr object. The SDK rejects missing executables, malformed output,
 and incompatible protocols, and maps Rust error kinds to typed exceptions.
+
+
+## Workflow receipts
+
+`Project.resolve(..., verify_integrity=True)` and `resolve_asset(..., verify_integrity=True)` require observed per-asset verification from the installed CLI. Use the 0.2 CLI/SDK pair for sealed releases. A normal `scan_table` stays lazy. The workflow reader records a selection after Polars collects it or Rasterio reads the requested window.
+
+```python
+from feam import Project
+from rasterio.windows import Window
+
+project = Project.open(consumer_root)
+run = project.workflow_run(lock_path, run_id=run_id, revision=git_revision, environment=image_digest)
+frame = run.read_table(table_reference, version=table_version,
+                       query=lambda lazy: lazy.select("station", "temperature"))
+pixels = run.read_raster(raster_reference, version=raster_version, asset=asset_id,
+                         window=Window(0, 0, 2, 1))
+# Write the scientific output, then bind its digest to the completed reads.
+receipt = run.finish(output_file=result_path)
+affected = project.affected_runs(table_reference, version=table_version)
+```
+
+The lockfile contains release identities and digests. Runtime paths come from the executing project's current grants. The included example compares known results before writing a receipt. [Snakemake pilot](../../infra/hpc/PILOT.md)

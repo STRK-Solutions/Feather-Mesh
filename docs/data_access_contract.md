@@ -27,7 +27,7 @@ cache. Existing legacy JSON output is unchanged.
 
 ## Project and route configuration
 
-Project configuration is `.feam/project.toml`, TOML schema version 1:
+Project configuration lives in `.feam/project.toml`. This schema 1 example is readable by both client generations.
 
 ```toml
 schema_version = 1
@@ -48,9 +48,11 @@ name the expected provider namespace. Configuration paths are anchored to the
 project root, not the process working directory. A configured peer root may be
 outside the project. Two configured peers may not advertise the same namespace.
 
+Schema 2 adds optional numeric `promotion_uid` to a peer route. The reader checks the ownership and write protection of the resolved provider directory and manifest before trusting that route. Use a site-controlled configuration for each consumer and a dedicated metadata audience per namespace.
+
 The derived cache is advisory only. It is stored below the user-selected
 `FEAM_CACHE_DIR`, or a per-process directory under the OS temporary directory;
-it is never a shared project SQLite/WAL database. `refresh` writes whole JSON
+each UID and project gets its own 0700 directory and 0600 snapshot. The base must be caller-controlled or a trusted sticky directory. New reads ignore older cache layouts. The cache is independent of the shared project database. `refresh` writes whole JSON
 snapshots atomically and records refresh time/revision/error. New direct access
 always reopens the configured peer route and its manifest; a cache can only
 describe a last-known, explicitly stale discovery result. Removing or retargeting
@@ -60,7 +62,7 @@ a peer route makes new access fail even if an old physical path remains readable
 
 A product identity is `product://<namespace>/<dataset-id>`. Direct reads and
 staging require a version. A provider writes one authoritative,
-`serving_dir/manifest.json` with `schema_version: 1`, a provider `namespace`, a
+`serving_dir/manifest.json` with schema 1 or 2, a provider `namespace`, a
 monotonically increasing `revision`, and products/immutable version records.
 Asset paths are serving-root-relative. A manifest is the publication authority;
 SQLite, cache, and STAC are derived views and must never be edited as a way to
@@ -68,18 +70,17 @@ publish a dataset.
 
 Each version has lifecycle `active` or `withdrawn`. Withdrawal appends a
 tombstone with reason and time; it never deletes provider bytes or provenance.
-Published version metadata and inventory are immutable. Repeating a publication
-with the same qualified product/version is a `publication_conflict`, including
-after an uncertain client-side response; clients should reopen the manifest and
-compare the record rather than write a duplicate.
+Published version metadata and membership are immutable. A registered reference may point to provider-writable bytes. Ordinary `serve` rejects a duplicate version. A sealed publication binds a durable request ID to the candidate and the submitted metadata. Repeating that request returns the committed release.
 
-Publication serializes writers through a same-directory create-new lock file.
-While holding it the service reloads and validates the current revision, writes
-and syncs a temporary manifest in the manifest directory, and atomically renames
-it into place. The lock has a 30-second timeout and stale-lock recovery is an
-explicit operator action. Failure before rename leaves the old manifest visible.
-If a derived projection fails after rename, publication remains committed and
-the response reports a rebuildable projection failure.
+The provider uses a kernel directory lock and a marker understood by previous writers. New writers can reclaim a new-format marker after its process exits. An older writer's PID marker needs operator assessment. The final writer compares the reviewed parent revision, syncs a same-directory temporary manifest, renames it, and syncs the directory. Manifest replacement preserves the previous access mode, group and supported ACLs.
+
+## Sealed release and workflow formats
+
+CLI and SDK 0.2 read v1 and v2 project/manifest records. The JSON subprocess envelope remains `feam.peer.v1`. Deploy capable readers before the first v2 write. One v2 publication upgrades the whole provider manifest. A site keeping v1-only consumers must keep a separate v1 provider view or defer the v2 write. Roll back client and manifest compatibility together.
+
+`release prepare` hashes every candidate asset and returns its digest, scientific descriptor and observed parent. `release review` compares a private candidate to an existing version. `release promote` copies and re-inspects the approved inventory under the promotion identity. The descriptor digest uses the domain `feam.release.v1`, namespace, ordered assets with their byte digests, immutable metadata and pinned upstream release digests. It excludes mutable lifecycle, timestamps, filesystem paths and provider revision. Expensive validation and copy use a per-digest lock outside the final provider-wide commit. A private generation interrupted before commit can be rebuilt on retry. A committed activation interrupted before acknowledgement can be finished with `release reconcile`. The manifest records the promotion UID, request ID and revision. A v2 withdrawal records its revision, actor, reason and time.
+
+`workflow lock` writes a portable schema 1 file with exact release and asset digests. Resolution reopens the current route, checks lifecycle and hashes the selected files by default. An explicit `--metadata-only` or SDK `verify_integrity=False` checks the current immutable seal and inventory without claiming a new byte verification. `workflow record` binds its run ID to the lock digest, workflow/environment revisions, successfully consumed input selection, and a hashed output or output release. Reusing the ID with different evidence is a conflict. `workflow impact` returns matching run IDs from readable receipts after checking current metadata grants, including for a withdrawn release. The SDK records the selected logical inputs and the kind of check after a successful native operation. Polars may skip physical shards or row groups during optimization. A subsequent withdrawal blocks a new read while an already completed read can still be recorded under current metadata grants. File access outside those readers requires separate site instrumentation.
 
 ## Publication metadata and inspectors
 
@@ -119,6 +120,8 @@ This additive v1 metadata extension requires an interval-capable FEAM binary
 where interval releases are mounted; older strict readers fail closed on these
 new fields instead of guessing an observation time.
 
+Schema 2 retains the inspected grid, WGS84 footprint, native affine transform, bands, nodata and scientific time on each raster asset. Supply `assets[].raster` for overrides or supply all asset profiles individually. The pixel-is-area profile currently supports EPSG:4326 and EPSG:3857. Unsupported or inconsistent transforms fail validation. Mixed grids are represented by separate STAC items. Keep the native grid for reading and record observation period or climatology, units, mask interpretation and layer meanings in each profile's `semantics`. The table descriptor includes physical nullability, partition columns and optional declared `key_columns`. Key uniqueness remains a steward check. Optional `quality_evidence` maps check names to steward evidence references and `retain_until` is a declared RFC 3339 retention commitment.
+
 ## Filesystem and resolution rules
 
 The resolver returns only assets named in the pinned active manifest record:
@@ -137,11 +140,11 @@ unregistered requested path is `dataset_not_registered`, distinct from an
 Staging (`consume --project`) copies the resolved inventory only. Before writing,
 it rejects source/output equality, hard-link or symlink aliases,
 ancestor/descendant overlap, dangling output links, and receipt collisions. It
-copies to a sibling temporary location, writes a receipt, then atomically swaps
-the new output into place. Existing output is retained until all data and the
-receipt are ready. A receipt-write failure removes the temporary data and returns
-failure; no complete-success response is emitted. Receipts record identity,
-version, revision, assets, digests, and timestamp.
+hashes the same stream it writes into a private sibling workspace and compares size and every available source digest before committing. The receipt includes an observed SHA-256 and byte count even for a reference without a declared hash. The verification status distinguishes that case.
+
+A synced intent commits staging to roll forward. Data and receipt have separate names. Treat an interrupted operation as incomplete until `recover-stage --out PATH` returns. Recovery before the intent discards partial output. Recovery after the intent validates the installed inventory, installs the matching receipt and retires the previous payload. A caller can replay recovery without the original peer route. The private lock directory persists for later writers.
+
+Strict resolution (`--verify-integrity`) returns exit 5 when any selected asset lacks a digest or differs. Successful results report `unchecked`, `digest_unavailable` or `verified` per asset, plus aggregate verification and an observation time. The `assurance` field identifies a registered reference or a sealed release.
 
 ## Errors and exits
 
@@ -164,15 +167,7 @@ exceptions, and never rescans peers. `scan_table` calls
 Its paths can fail later when `.collect()` runs because peer links, bytes, or
 permissions can change after construction.
 
-The STAC projection is derived from active raster manifest records. It pins STAC
-core **1.1.0** and STAC API **1.0.0** conformance URIs: Core, Collections,
-OGC API Features/GeoJSON, and Item Search. A namespace-qualified product is a
-Collection; version-distinguishing granules are Items; data/mask/quality files
-are named Assets. Items include GeoJSON geometry/bbox, RFC 3339 scientific time,
-projection/raster properties where known, and `feam:` ownership/version/
-provenance properties. Projection remains native CRS when already WGS84; other
-CRS transforms are rejected until a deterministic transformer is introduced.
-Interval Items use STAC `datetime: null`, `start_datetime` and `end_datetime`.
+STAC projects active raster release metadata using STAC 1.1.0 and STAC API 1.0.0. Each product has one collection. Single-asset versions keep their original item IDs. Multi-asset schema 2 versions emit an item for each registered granule or mask, with its native grid, validated WGS84 footprint, bands and scientific period. Legacy v1 records retain their aggregate descriptor. Local file URIs preserve the client's route. Dated observations use `datetime` and periods use `start_datetime` and `end_datetime`.
 Collection extents span all active versions, and temporal queries use inclusive
 interval overlap with parsed offsets, including open-ended query intervals.
 
@@ -192,7 +187,7 @@ view.
 This is an intentional CLI break from the earlier authenticated prototype.
 `--token-file` is removed and rejected as an unknown argument; clients must stop
 sending bearer credentials. Deployments needing access from another node require
-a separately approved transport design and must not weaken the loopback invariant.
+a site-controlled transport design. On a shared node use the user-isolated Unix transport, `stac serve --socket PATH`. Its socket is mode 0600 in a caller-owned private directory. Each request reloads current project routes. Use the loopback TCP transport only on a node where every connecting process can receive the metadata.
 
 ## Validation environment
 

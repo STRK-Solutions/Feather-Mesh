@@ -82,6 +82,8 @@ fn table_request() -> PublicationRequest {
         usage_policy: "internal".into(),
         classification: "internal".into(),
         quality: "production".into(),
+        quality_evidence: BTreeMap::new(),
+        retain_until: None,
         assets: vec![
             DeclaredAsset {
                 id: "part-000".into(),
@@ -89,6 +91,7 @@ fn table_request() -> PublicationRequest {
                 role: "data".into(),
                 media_type: "application/vnd.apache.parquet".into(),
                 digest_opt_out: false,
+                raster: None,
             },
             DeclaredAsset {
                 id: "part-001".into(),
@@ -96,6 +99,7 @@ fn table_request() -> PublicationRequest {
                 role: "data".into(),
                 media_type: "application/vnd.apache.parquet".into(),
                 digest_opt_out: false,
+                raster: None,
             },
         ],
         lineage: vec![],
@@ -109,6 +113,7 @@ fn table_request() -> PublicationRequest {
                 ("temperature".into(), "celsius".into()),
             ]),
             partition_columns: vec![],
+            key_columns: vec![],
         }),
         raster: None,
     }
@@ -121,6 +126,7 @@ fn configure_client(client: &Project, provider_serving: &Path) {
     std::os::unix::fs::symlink(provider_serving, peer_dir.join("nearby-climate")).unwrap();
     let mut config = client.config().clone();
     config.peers.push(PeerRouteConfig {
+        promotion_uid: None,
         alias: "nearby-climate".into(),
         namespace: "climate".into(),
         path: PathBuf::from("peers/nearby-climate"),
@@ -308,12 +314,15 @@ fn rejects_fake_parquet_and_accepts_geotiff_with_required_context() {
         usage_policy: "internal".into(),
         classification: "internal".into(),
         quality: "production".into(),
+        quality_evidence: BTreeMap::new(),
+        retain_until: None,
         assets: vec![DeclaredAsset {
             id: "data".into(),
             path: PathBuf::from("datasets/raster/v1/temperature.tiff"),
             role: "data".into(),
             media_type: "image/tiff; application=geotiff".into(),
             digest_opt_out: false,
+            raster: None,
         }],
         lineage: vec![],
         table: None,
@@ -701,5 +710,244 @@ fn changed_route_invalidates_prepared_access_even_at_same_revision() {
             .unwrap()
             .join(&request.assets[0].path)
             .is_file()
+    );
+}
+
+#[test]
+fn stage_attests_delivered_streams_and_preserves_previous_generation_on_failure() {
+    use mesh_core::peer::{Verification, recover_stage};
+    use sha2::{Digest, Sha256};
+    let (temp, provider, mut request) = review_fixture();
+    request.assets[1].digest_opt_out = true;
+    publish(&provider, &request).unwrap();
+    let name = "product://climate/observations";
+    let selected = resolve(&provider, name, "v1", None, false).unwrap();
+    assert_eq!(selected.assets[0].verification, Verification::Unchecked);
+    assert_eq!(
+        selected.assets[1].verification,
+        Verification::DigestUnavailable
+    );
+    assert!(!selected.integrity_verified);
+    assert!(matches!(
+        resolve(&provider, name, "v1", None, true),
+        Err(PeerError::Integrity(_))
+    ));
+    assert!(
+        resolve(&provider, name, "v1", Some("part-000"), true)
+            .unwrap()
+            .integrity_verified
+    );
+    let out = temp.path().join("materialized");
+    assert!(recover_stage(&out).unwrap().is_none());
+    let receipt = stage(&selected, &out, false).unwrap();
+    assert_eq!(
+        receipt.delivered[1].verification,
+        Verification::DigestUnavailable
+    );
+    for d in &receipt.delivered {
+        let bytes = fs::read(out.join(&d.id)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), d.observed_sha256);
+    }
+    // A same-length substitution on the source after resolution must abort
+    // before either the installed bytes or their original receipt changes.
+    let receipt_path = temp.path().join("materialized.feam-receipt.json");
+    let previous = fs::read(&receipt_path).unwrap();
+    let original = fs::read(out.join("part-000")).unwrap();
+    fs::write(
+        &selected.assets[0].project_access_path,
+        vec![0; original.len()],
+    )
+    .unwrap();
+    assert!(matches!(
+        stage(&selected, &out, true),
+        Err(PeerError::Integrity(_))
+    ));
+    assert_eq!(fs::read(&receipt_path).unwrap(), previous);
+    assert_eq!(fs::read(out.join("part-000")).unwrap(), original);
+}
+
+#[test]
+fn promotion_is_request_bound_and_locked_runs_survive_a_correction() {
+    use mesh_core::peer::*;
+    let (temp, provider, request) = review_fixture();
+    init_release_store(&provider).unwrap();
+    let candidate = prepare_release(&provider, &request).unwrap();
+    let digest = &candidate.digest;
+    assert!(matches!(
+        promote_release(&provider, &request, digest, "first", 8),
+        Err(PeerError::Conflict(_))
+    ));
+    let seal = promote_release(&provider, &request, digest, "first", 0).unwrap();
+    let source = provider
+        .serving_root()
+        .unwrap()
+        .join(&request.assets[0].path);
+    let original = fs::read(&source).unwrap();
+    fs::remove_file(&source).unwrap();
+    let replay = promote_release(&provider, &request, digest, "first", 0).unwrap();
+    assert_eq!(replay.published_revision, seal.published_revision);
+    let client = Project::init(temp.path().join("client"), "consumer".into(), None).unwrap();
+    configure_client(&client, &provider.serving_root().unwrap());
+    let client = Project::open(client.root()).unwrap();
+    let name = "product://climate/observations";
+    let spec = InputSpec {
+        reference: name.into(),
+        version: "v1".into(),
+        assets: vec!["part-000".into()],
+    };
+    let lock = lock_inputs(&client, &[spec]).unwrap();
+    let pin = lock.inputs[0].clone();
+    assert_eq!(pin.release_digest, *digest);
+    assert!(
+        !serde_json::to_string(&lock)
+            .unwrap()
+            .contains(temp.path().to_str().unwrap())
+    );
+    let result = resolve_lock(&client, &lock, true).unwrap();
+    let actual_path = result["inputs"][0]["assets"][0]["project_access_path"]
+        .as_str()
+        .unwrap();
+    assert_eq!(fs::read(actual_path).unwrap(), original);
+    let report = temp.path().join("output");
+    fs::write(&report, b"calculation").unwrap();
+    let run = RunEvidence {
+        run_id: "run-one".into(),
+        input_check: InputCheck::FullHash,
+        workflow_revision: "git-revision".into(),
+        environment: "pilot".into(),
+        observed: vec![pin],
+        output_release: None,
+    };
+    let receipt = record_run(&client, &lock, run.clone(), Some(&report), None).unwrap();
+    assert_eq!(
+        record_run(&client, &lock, run.clone(), Some(&report), None)
+            .unwrap()
+            .recorded_at,
+        receipt.recorded_at
+    );
+    fs::write(&report, b"different").unwrap();
+    assert!(matches!(
+        record_run(&client, &lock, run.clone(), Some(&report), None),
+        Err(PeerError::Conflict(_))
+    ));
+    write_parquet(&source, &[7, 8]);
+    let mut next = request.clone();
+    next.version = "v2".into();
+    next.table
+        .as_mut()
+        .unwrap()
+        .column_units
+        .insert("temperature".into(), "kelvin".into());
+    let corrected = prepare_release(&provider, &next).unwrap();
+    assert_ne!(corrected.digest, *digest);
+    let diff = candidate_diff(&provider, &next, "v1").unwrap();
+    assert!(
+        diff["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["field"] == "column/temperature")
+    );
+    assert!(matches!(
+        promote_release(&provider, &next, &corrected.digest, "first", 1),
+        Err(PeerError::Conflict(_))
+    ));
+    promote_release(&provider, &next, &corrected.digest, "second", 1).unwrap();
+    assert_eq!(
+        resolve_lock(&client, &lock, true).unwrap()["inputs"][0]["input"]["release_digest"],
+        *digest
+    );
+    withdraw(&provider, "observations", "v1", "corrected units").unwrap();
+    assert!(matches!(
+        resolve_lock(&client, &lock, true),
+        Err(PeerError::Withdrawn(_))
+    ));
+    assert_eq!(
+        affected_runs(&client, name, "v1", None).unwrap(),
+        vec!["run-one"]
+    );
+    let mut late = run;
+    late.run_id = "finished-after-withdrawal".into();
+    record_run(&client, &lock, late, Some(&report), None).unwrap();
+    assert_eq!(
+        affected_runs(&client, name, "v1", None).unwrap(),
+        vec!["finished-after-withdrawal", "run-one"]
+    );
+    assert!(affected_runs(&client, name, "v2", None).unwrap().is_empty());
+    let denied = Project::init(temp.path().join("denied"), "denied".into(), None).unwrap();
+    assert!(affected_runs(&denied, name, "v1", Some(&client.root().join(".feam/runs"))).is_err());
+}
+
+#[test]
+fn concurrent_promotions_commit_only_the_reviewed_parent() {
+    use mesh_core::peer::*;
+    let (_temp, project, one) = review_fixture();
+    init_release_store(&project).unwrap();
+    let mut two = one.clone();
+    two.version = "v2".into();
+    let release_one = prepare_release(&project, &one).unwrap();
+    let release_two = prepare_release(&project, &two).unwrap();
+    let outcomes = std::thread::scope(|scope| {
+        let a = scope.spawn(|| promote_release(&project, &one, &release_one.digest, "one", 0));
+        let b = scope.spawn(|| promote_release(&project, &two, &release_two.digest, "two", 0));
+        [a.join().unwrap(), b.join().unwrap()]
+    });
+    assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 1);
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|r| matches!(r, Err(PeerError::Conflict(_))))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn pinned_site_identity_and_manifest_permissions_apply_to_discovery() {
+    use mesh_core::peer::{
+        init_release_store, list_registered_with_coverage, prepare_release, promote_release,
+    };
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let (temp, provider, request) = review_fixture();
+    let root = provider.serving_root().unwrap();
+    publish(&provider, &request).unwrap();
+    let manifest = root.join("manifest.json");
+    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o600)).unwrap();
+    init_release_store(&provider).unwrap();
+    let mut correction = request.clone();
+    correction.version = "v2".into();
+    let c = prepare_release(&provider, &correction).unwrap();
+    promote_release(&provider, &correction, &c.digest, "correction", 1).unwrap();
+    assert_eq!(fs::metadata(&manifest).unwrap().mode() & 0o777, 0o600);
+    let consumer = Project::init(temp.path().join("consumer"), "consumer".into(), None).unwrap();
+    configure_client(&consumer, &root);
+    let mut config = Project::open(consumer.root()).unwrap().config().clone();
+    config.schema_version = 2;
+    config.peers[0].promotion_uid = Some(fs::metadata(&root).unwrap().uid().wrapping_add(1));
+    fs::write(consumer.config_path(), toml::to_string(&config).unwrap()).unwrap();
+    let consumer = Project::open(consumer.root()).unwrap();
+    assert!(matches!(
+        resolve(&consumer, &c.reference, "v2", None, false),
+        Err(PeerError::Policy(_))
+    ));
+    refresh(&consumer).unwrap();
+    assert_eq!(
+        fs::metadata(consumer.cache_path()).unwrap().mode() & 0o077,
+        0
+    );
+    assert_eq!(
+        fs::metadata(consumer.cache_path().parent().unwrap())
+            .unwrap()
+            .mode()
+            & 0o077,
+        0
+    );
+    let listing = list_registered_with_coverage(&consumer).unwrap();
+    assert!(listing.entries.is_empty());
+    assert!(
+        listing
+            .coverage
+            .iter()
+            .all(|p| !p.available && p.revision.is_none())
     );
 }

@@ -191,8 +191,16 @@ pub fn reconcile(identity: &RecoveryIdentity) -> PeerResult<OperationState> {
                 {
                     return Ok(OperationState::OutcomeUnknown);
                 }
-                if let Some(digest) = &asset.sha256 {
-                    if super::peer_access::sha256_file(&output)? != *digest {
+                let observed = receipt
+                    .delivered
+                    .iter()
+                    .find(|d| d.id == asset.id && d.size == asset.size);
+                if let Some(digest) = asset
+                    .sha256
+                    .as_deref()
+                    .or_else(|| observed.map(|d| d.observed_sha256.as_str()))
+                {
+                    if super::peer_access::sha256_file(&output)? != digest {
                         return Ok(OperationState::OutcomeUnknown);
                     }
                 } else {
