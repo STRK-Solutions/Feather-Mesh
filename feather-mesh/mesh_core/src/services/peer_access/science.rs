@@ -158,24 +158,15 @@ pub(super) fn aggregate_rasters(
     schema: u32,
 ) -> PeerResult<Option<RasterDescriptor>> {
     let mut records = records.into_iter();
-    let mut first = records
+    let first = records
         .next()
         .ok_or_else(|| validation("assets", "empty raster inventory"))?;
-    for other in records {
-        if serde_json::to_value(&other)? != serde_json::to_value(&first)? {
-            if schema == 1 {
-                return Err(validation(
-                    "raster",
-                    "mixed raster descriptors require schema 2 and per-asset profiles",
-                ));
+    if schema >= 2 {
+        for other in records {
+            if serde_json::to_value(&other)? != serde_json::to_value(&first)? {
+                return Ok(None);
             }
-            return Ok(None);
         }
-    }
-    if schema == 1 {
-        first.transform = None;
-        first.footprint.clear();
-        first.band_types.clear();
     }
     Ok(Some(first))
 }

@@ -46,10 +46,10 @@ fn write_parquet(path: &Path, values: &[i32]) {
     writer.close().unwrap();
 }
 
-fn write_geotiff(path: &Path) {
+fn write_geotiff(path: &Path, width: u32) {
     let file = File::create(path).unwrap();
     let mut encoder = TiffEncoder::new(file).unwrap();
-    let mut image = encoder.new_image::<colortype::Gray8>(2, 2).unwrap();
+    let mut image = encoder.new_image::<colortype::Gray8>(width, 2).unwrap();
     image
         .encoder()
         .write_tag(
@@ -61,7 +61,7 @@ fn write_geotiff(path: &Path) {
         .encoder()
         .write_tag(Tag::ModelPixelScaleTag, &[1_f64, 1_f64, 0_f64][..])
         .unwrap();
-    image.write_data(&[7_u8, 8, 9, 10]).unwrap();
+    image.write_data(&vec![7_u8; (width * 2) as usize]).unwrap();
 }
 
 fn table_request() -> PublicationRequest {
@@ -296,7 +296,7 @@ fn rejects_fake_parquet_and_accepts_geotiff_with_required_context() {
     ));
     assert!(!serving.join("manifest.json").exists());
 
-    write_geotiff(&serving.join("datasets/raster/v1/temperature.tiff"));
+    write_geotiff(&serving.join("datasets/raster/v1/temperature.tiff"), 2);
     let request = PublicationRequest {
         schema_version: 1,
         namespace: "climate".into(),
@@ -418,6 +418,41 @@ fn rejects_fake_parquet_and_accepts_geotiff_with_required_context() {
             Err(PeerError::Validation { .. })
         ));
     }
+    let mut mixed = request.clone();
+    mixed.version = "legacy-tiles".into();
+    let mut tile = mixed.assets[0].clone();
+    tile.path = "datasets/raster/v1/second.tiff".into();
+    tile.id = "tiles/north".into();
+    let path = serving.join(&tile.path);
+    write_geotiff(&path, 4);
+    mixed.assets.push(tile);
+    publish(&project, &mixed).unwrap();
+    let name = "product://climate/temperature";
+    let selected = resolve(&project, name, &mixed.version, Some("tiles/north"), false).unwrap();
+    assert_eq!(selected.raster.unwrap().width, 2);
+    assert_eq!(selected.assets[0].id, "tiles/north");
+    assert_eq!(
+        resolve(&project, name, &mixed.version, None, true)
+            .unwrap()
+            .assets
+            .len(),
+        2
+    );
+    if unsafe { libc::geteuid() } != 0 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(matches!(
+            resolve(&project, name, &mixed.version, None, false),
+            Err(PeerError::Policy(_))
+        ));
+        assert!(
+            mesh_core::stac::items(&project)
+                .unwrap()
+                .iter()
+                .any(|item| item.version == mixed.version)
+        );
+    }
+
     let instant_json = serde_json::to_value(&request.raster).unwrap();
     assert_eq!(instant_json["datetime"], "2026-01-01T00:00:00Z");
     assert!(instant_json.get("start_datetime").is_none());
@@ -838,9 +873,23 @@ fn promotion_is_request_bound_and_locked_runs_survive_a_correction() {
         .unwrap()
         .column_units
         .insert("temperature".into(), "kelvin".into());
+    next.lineage.push(LineageReference {
+        product: name.into(),
+        version: Some("v1".into()),
+    });
     let corrected = prepare_release(&provider, &next).unwrap();
     assert_ne!(corrected.digest, *digest);
     let diff = candidate_diff(&provider, &next, "v1").unwrap();
+    let changes = diff["changes"].as_array().unwrap();
+    assert!(changes.iter().any(|change| change["field"] == "lineage"));
+    assert!(changes.iter().any(|change| {
+        change["field"] == "upstream_release_digests"
+            && change["after"]
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|value| value == digest)
+    }));
     assert!(
         diff["changes"]
             .as_array()

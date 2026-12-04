@@ -16,7 +16,7 @@ use super::peer_access::{
     PeerError, PeerResult, Project, PublicationRequest, PublicationResponse, PublishedVersion,
     ResolvedAsset, ResolvedProduct, StageReceipt, absolute_path, configuration_fingerprint,
     local_manifest_revision, preflight_stage, publication_fingerprint, publish_reviewed,
-    receipt_path, resolve, stage, withdraw_qualified,
+    receipt_path, resolve, stage_with_review, withdraw_qualified,
 };
 
 static NEXT_OPERATION: AtomicU64 = AtomicU64::new(1);
@@ -376,13 +376,6 @@ pub fn execute_stage(prepared: &PreparedStage) -> OperationResult<StageReceipt> 
         &prepared.project_root,
         &prepared.configuration_fingerprint,
         |project| {
-            if path_state(&prepared.destination)? != prepared.destination_state
-                || path_state(&prepared.receipt_path)? != prepared.receipt_state
-            {
-                return Err(PeerError::Conflict(
-                    "destination or receipt changed; review again".into(),
-                ));
-            }
             let current = resolve(project, &prepared.reference, &prepared.version, None, false)?;
             if current.manifest_revision != prepared.expected_manifest_revision
                 || inventory_fingerprint(&current)? != prepared.inventory_fingerprint
@@ -391,7 +384,16 @@ pub fn execute_stage(prepared: &PreparedStage) -> OperationResult<StageReceipt> 
                     "resolved inventory changed while staging awaited confirmation".into(),
                 ));
             }
-            stage(&current, &prepared.destination, prepared.overwrite)
+            stage_with_review(&current, &prepared.destination, prepared.overwrite, || {
+                if path_state(&prepared.destination)? != prepared.destination_state
+                    || path_state(&prepared.receipt_path)? != prepared.receipt_state
+                {
+                    return Err(PeerError::Conflict(
+                        "destination or receipt changed; review again".into(),
+                    ));
+                }
+                Ok(())
+            })
         },
     );
     if outcome.state == OperationState::OutcomeUnknown

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::peer::{
     DataKind, Lifecycle, PeerError, PeerResult, Project, ResolvedProduct, list_registered,
-    raster_time_bounds, reference, resolve,
+    raster_time_bounds, reference, resolve_metadata,
 };
 
 pub const STAC_VERSION: &str = "1.1.0";
@@ -104,12 +104,10 @@ pub fn items(project: &Project) -> PeerResult<Vec<StacItem>> {
             if version.lifecycle != Lifecycle::Active || version.data_kind != DataKind::Raster {
                 continue;
             }
-            let mut resolved = match resolve(
+            let mut resolved = match resolve_metadata(
                 project,
                 &reference(&namespace, &product.id),
                 &version.version,
-                None,
-                false,
             ) {
                 Ok(resolved) => resolved,
                 // A removed/broken route is not discoverable through this projection.

@@ -29,6 +29,7 @@ pub use releases::{
     ReleaseCandidate, SealedRelease, candidate_diff, init_release_store, prepare_release,
     promote_release, reconcile_release, scientific_diff,
 };
+pub(crate) use staging::stage_with_review;
 pub use staging::{DeliveryDigest, StageReceipt, recover_stage, stage};
 pub use workflow::{
     InputCheck, InputSpec, LockedInput, RunEvidence, RunReceipt, WorkflowLock, affected_runs,
@@ -595,7 +596,11 @@ pub fn validate_publication(
     let mut parquet_descriptors = Vec::new();
     let mut raster_descriptors = Vec::new();
     for asset in &request.assets {
-        validate_asset_id(&asset.id)?;
+        if request.schema_version >= 2 {
+            validate_asset_id(&asset.id)?;
+        } else {
+            non_blank("assets.id", &asset.id)?;
+        }
         non_blank("assets.role", &asset.role)?;
         non_blank("assets.media_type", &asset.media_type)?;
         if !ids.insert(asset.id.clone()) {
@@ -639,11 +644,7 @@ pub fn validate_publication(
                     .as_ref()
                     .or(request.raster.as_ref())
                     .expect("validated raster profile");
-                let descriptor = inspect_geotiff(
-                    &canonical,
-                    profile,
-                    request.schema_version >= 2 || request.assets.len() > 1,
-                )?;
+                let descriptor = inspect_geotiff(&canonical, profile, request.schema_version >= 2)?;
                 raster_descriptors.push(descriptor.clone());
                 if request.schema_version >= 2 {
                     raster = Some(descriptor);
@@ -1004,13 +1005,12 @@ fn resolve_inventory(
     asset_ids: Option<&[&str]>,
     verify_integrity: bool,
 ) -> PeerResult<ResolvedProduct> {
-    let result = resolve_current(
-        project,
-        qualified_reference,
-        version,
-        asset_ids,
-        verify_integrity,
-    );
+    let check = if verify_integrity {
+        AssetCheck::Digest
+    } else {
+        AssetCheck::Readable
+    };
+    let result = resolve_current(project, qualified_reference, version, asset_ids, check);
     audit::event(
         "resolve",
         result.is_ok(),
@@ -1024,12 +1024,32 @@ fn resolve_inventory(
     result
 }
 
+enum AssetCheck {
+    Metadata,
+    Readable,
+    Digest,
+}
+
+pub(crate) fn resolve_metadata(
+    project: &Project,
+    qualified_reference: &str,
+    version: &str,
+) -> PeerResult<ResolvedProduct> {
+    resolve_current(
+        project,
+        qualified_reference,
+        version,
+        None,
+        AssetCheck::Metadata,
+    )
+}
+
 fn resolve_current(
     project: &Project,
     qualified_reference: &str,
     version: &str,
     asset_ids: Option<&[&str]>,
-    verify_integrity: bool,
+    check: AssetCheck,
 ) -> PeerResult<ResolvedProduct> {
     let (namespace, product_id) = parse_reference(qualified_reference)?;
     validate_version(version)?;
@@ -1101,13 +1121,12 @@ fn resolve_current(
                 asset.id
             )));
         }
-        if File::open(&canonical).is_err() {
+        if !matches!(check, AssetCheck::Metadata) && File::open(&canonical).is_err() {
             return Err(PeerError::Policy(
                 "registered asset is not readable under this identity".into(),
             ));
         }
-        validate_asset_id(&asset.id)?;
-        let verification = match (&asset.sha256, verify_integrity) {
+        let verification = match (&asset.sha256, matches!(check, AssetCheck::Digest)) {
             (None, true) => {
                 return Err(PeerError::Integrity(format!(
                     "asset '{}' has no registered SHA-256",

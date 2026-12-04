@@ -327,7 +327,11 @@ pub fn record_run(
         .map(|s| select(project, s, true).map(|v| v.0))
         .transpose()?;
     let output_file_sha256 = output_file.map(sha256_file).transpose()?;
-    let dest = run_dir(project, store)?.join(format!("{}.json", run.run_id));
+    let dir = run_dir(project, store)?;
+    if store.is_none() {
+        File::open(project.root().join(".feam"))?.sync_all()?;
+    }
+    let dest = dir.join(format!("{}.json", run.run_id));
     let receipt = RunReceipt {
         schema_version: 1,
         lock_digest: hex_digest(&serde_json::to_vec(lock)?),

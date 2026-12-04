@@ -145,6 +145,10 @@ pub fn init_release_store(project: &Project) -> PeerResult<PathBuf> {
 // Only a committed release opens its generation to site readers. If the
 // writer lost power after the manifest rename, replay completes this step.
 fn activate(root: &Path, record: &PublishedVersion, recheck: bool) -> PeerResult<()> {
+    if recheck {
+        // A previous writer may have exited between renaming and syncing the manifest.
+        File::open(root)?.sync_all()?;
+    }
     check_storage(root, record)?;
     let seal = record.sealed.as_ref().expect("committed sealed record");
     let path = root.join(STORE).join(&seal.digest);
@@ -327,7 +331,6 @@ fn promote_reviewed(
             // All copied files were synced before setting this completion marker.
             // The final inspection still checks the descriptor against the review.
             fs::rename(&private, &generation)?;
-            File::open(&store)?.sync_all()?;
         } else {
             fs::remove_dir_all(&private)?;
         }
@@ -353,7 +356,6 @@ fn promote_reviewed(
             #[cfg(test)]
             tests::stop_at("copy");
             fs::rename(&private, &generation)?;
-            File::open(&store)?.sync_all()?;
             #[cfg(test)]
             tests::stop_at("generation");
             Ok(())
@@ -364,6 +366,8 @@ fn promote_reviewed(
         }
         result?;
     }
+    // A restarted promotion can reuse a rename that was never synced.
+    File::open(&store)?.sync_all()?;
     for asset in &mut copy.assets {
         validate_asset_id(&asset.id)?;
         asset.path = Path::new(STORE).join(digest).join(&asset.id);
@@ -437,13 +441,22 @@ pub(super) fn registered_version(
         .ok_or_else(|| PeerError::NotFound(format!("{source}@{version}")))
 }
 
-fn scientific_fields(p: &PublishedVersion) -> PeerResult<BTreeMap<String, serde_json::Value>> {
+fn scientific_fields(
+    p: &PublishedVersion,
+    candidate_pins: Option<&BTreeMap<String, String>>,
+) -> PeerResult<BTreeMap<String, serde_json::Value>> {
     use serde_json::json;
     let mut fields = BTreeMap::new();
     fields.insert(
         "quality".into(),
         json!({"rating":p.quality,"evidence":p.quality_evidence}),
     );
+    fields.insert("lineage".into(), json!(p.lineage));
+    if let Some(pins) = candidate_pins.or_else(|| p.sealed.as_ref().map(|seal| &seal.upstream))
+        && !pins.is_empty()
+    {
+        fields.insert("upstream_release_digests".into(), json!(pins));
+    }
     fields.insert("kind".into(), json!([p.data_kind, p.data_format]));
     for a in &p.assets {
         fields.insert(
@@ -473,9 +486,10 @@ fn compare(
     source: &str,
     before: &PublishedVersion,
     after: &PublishedVersion,
+    candidate_pins: Option<&BTreeMap<String, String>>,
 ) -> PeerResult<serde_json::Value> {
-    let old = scientific_fields(before)?;
-    let new = scientific_fields(after)?;
+    let old = scientific_fields(before, None)?;
+    let new = scientific_fields(after, candidate_pins)?;
     let keys: BTreeSet<_> = old.keys().chain(new.keys()).collect();
     let differences: Vec<_> = keys
         .into_iter()
@@ -511,6 +525,7 @@ pub fn scientific_diff(
         source,
         &registered_version(project, source, older)?,
         &registered_version(project, source, newer)?,
+        None,
     )
 }
 
@@ -524,6 +539,7 @@ pub fn candidate_diff(
         &candidate.reference,
         &registered_version(project, &candidate.reference, older)?,
         &candidate.candidate,
+        Some(&candidate.upstream),
     )?;
     diff["candidate_digest"] = serde_json::json!(candidate.digest);
     diff["parent_revision"] = serde_json::json!(candidate.parent_revision);

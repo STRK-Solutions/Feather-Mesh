@@ -69,8 +69,53 @@ pub(super) fn copy_checked(
 struct StageIntent {
     #[serde(flatten)]
     receipt: StageReceipt,
-    #[serde(default)]
-    replace_existing: bool,
+    previous_output: Option<Entry>,
+    previous_receipt: Option<Entry>,
+}
+
+/// Metadata that remains stable when a reviewed entry is renamed into the workspace.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Entry {
+    device: u64,
+    inode: u64,
+    mode: u32,
+    size: u64,
+    mtime: i64,
+    mtime_nsec: i64,
+}
+
+impl Entry {
+    fn read(path: &Path) -> PeerResult<Option<Self>> {
+        let meta = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        Ok(Some(Self {
+            device: meta.dev(),
+            inode: meta.ino(),
+            mode: meta.mode(),
+            size: meta.len(),
+            mtime: meta.mtime(),
+            mtime_nsec: meta.mtime_nsec(),
+        }))
+    }
+}
+
+fn changed(path: &Path) -> PeerError {
+    PeerError::Conflict(format!(
+        "{} changed during staging; its contents have been preserved",
+        path.display()
+    ))
+}
+
+fn workspace(out: &Path) -> PeerResult<PathBuf> {
+    let name = out
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| validation("out", "requires a UTF-8 filename"))?;
+    // Let the destination filesystem perform its own case and Unicode matching.
+    Ok(out.with_file_name(format!(".feam-stage-{name}")))
 }
 
 fn install_exclusive(from: &Path, to: &Path) -> PeerResult<()> {
@@ -113,7 +158,7 @@ fn install_exclusive(from: &Path, to: &Path) -> PeerResult<()> {
 struct Transaction {
     out: PathBuf,
     root: PathBuf,
-    _lock: File,
+    lock: File,
 }
 
 impl Transaction {
@@ -128,18 +173,18 @@ impl Transaction {
         let name = filename
             .to_str()
             .ok_or_else(|| validation("out", "requires a UTF-8 filename"))?;
-        if parent
-            .components()
-            .any(|p| p.as_os_str().to_string_lossy().starts_with(".feam-stage-"))
-            || name.starts_with(".feam-stage-")
-            || name.ends_with(".feam-receipt.json")
+        if parent.components().any(|p| {
+            p.as_os_str()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .starts_with(".feam-stage-")
+        }) || name.to_ascii_lowercase().starts_with(".feam-stage-")
+            || name.to_ascii_lowercase().ends_with(".feam-receipt.json")
         {
             return Err(validation("out", "reserved staging filename"));
         }
-        let root = parent.join(format!(
-            ".feam-stage-{}",
-            hex_digest(filename.as_encoded_bytes())
-        ));
+        let out = parent.join(filename);
+        let root = workspace(&out)?;
         if create {
             match DirBuilder::new().mode(0o700).create(&root) {
                 Ok(()) => File::open(&parent)?.sync_all()?,
@@ -162,11 +207,7 @@ impl Transaction {
                 "destination is busy or its filesystem cannot lock directories: {e}"
             ))
         })?;
-        Ok(Some(Self {
-            out: parent.join(filename),
-            root,
-            _lock: lock,
-        }))
+        Ok(Some(Self { out, root, lock }))
     }
 
     fn sync(&self) -> PeerResult<()> {
@@ -175,23 +216,68 @@ impl Transaction {
         Ok(())
     }
 
+    fn install(
+        &self,
+        source: &Path,
+        target: &Path,
+        backup: &Path,
+        expected: &Option<Entry>,
+    ) -> PeerResult<()> {
+        if !source.try_exists()? {
+            return Ok(()); // Already installed. The caller verifies the delivered bytes.
+        }
+        let saved = Entry::read(backup)?;
+        if saved.is_some() {
+            if &saved != expected {
+                if Entry::read(target)?.is_none() {
+                    install_exclusive(backup, target)?;
+                    self.sync()?;
+                }
+                return Err(changed(target));
+            }
+            if Entry::read(target)?.is_some() {
+                return Err(changed(target));
+            }
+        } else {
+            let current = Entry::read(target)?;
+            if &current != expected {
+                return Err(changed(target));
+            }
+            if current.is_some() {
+                // This also tests exclusive rename on this mount before displacing any bytes.
+                install_exclusive(target, backup)?;
+                self.sync()?;
+                if &Entry::read(backup)? != expected {
+                    // An independent rename won the race. Never destroy that replacement.
+                    install_exclusive(backup, target)?;
+                    self.sync()?;
+                    return Err(changed(target));
+                }
+                #[cfg(test)]
+                if source.file_name().is_some_and(|name| name == "payload") {
+                    tests::crash_at("backup");
+                }
+            }
+        }
+        install_exclusive(source, target)?;
+        self.sync()
+    }
+
     fn finish(&self) -> PeerResult<Option<StageReceipt>> {
         let intent = self.root.join("intent.json");
         if !intent.try_exists()? {
             remove_any(&self.root.join("payload"))?;
+            remove_any(&self.root.join("pending.feam-receipt.json"))?;
             return Ok(None);
         }
         let StageIntent {
             receipt,
-            replace_existing,
+            previous_output,
+            previous_receipt,
         } = serde_json::from_slice(&read_bounded(&intent, MAX_MANIFEST_BYTES * 4)?)?;
-        let parent = receipt
-            .output_path
-            .parent()
-            .map(fs::canonicalize)
-            .transpose()?;
-        if receipt.output_path.file_name() != self.out.file_name()
-            || parent.as_deref() != self.out.parent()
+        let recorded = fs::symlink_metadata(workspace(&receipt.output_path)?)?;
+        let locked = self.lock.metadata()?;
+        if (recorded.dev(), recorded.ino()) != (locked.dev(), locked.ino())
             || receipt.delivered.len() != receipt.assets.len()
             || receipt.delivered.is_empty()
             || receipt.delivered.iter().zip(&receipt.assets).any(|(d, a)| {
@@ -202,34 +288,28 @@ impl Transaction {
         {
             return Err(PeerError::Integrity("invalid staging intent".into()));
         }
+        let out = self.out.with_file_name(
+            receipt
+                .output_path
+                .file_name()
+                .expect("validated output name"),
+        );
         let payload = self.root.join("payload");
         let old = self.root.join("previous");
-        if payload.try_exists()? {
-            if self.out.try_exists()? {
-                if !replace_existing || old.try_exists()? {
-                    return Err(PeerError::Conflict(
-                        "destination changed during stage recovery".into(),
-                    ));
-                }
-                fs::rename(&self.out, &old)?;
-                self.sync()?;
-                #[cfg(test)]
-                tests::crash_at("backup");
-            }
-            install_exclusive(&payload, &self.out)?;
-            self.sync()?;
-            #[cfg(test)]
-            tests::crash_at("installed");
-        }
+        let receipt_file = receipt_path(&out);
+        let old_receipt = self.root.join("previous-receipt");
+        self.install(&payload, &out, &old, &previous_output)?;
+        #[cfg(test)]
+        tests::crash_at("installed");
         // Recheck the installed data on replay, including assets originally
         // published without a digest. No source route is needed for recovery.
         if receipt.delivered.len() > 1 {
-            if !fs::symlink_metadata(&self.out)?.is_dir() {
+            if !fs::symlink_metadata(&out)?.is_dir() {
                 return Err(PeerError::Integrity(
                     "staged inventory requires a directory".into(),
                 ));
             }
-            let names: BTreeSet<_> = fs::read_dir(&self.out)?
+            let names: BTreeSet<_> = fs::read_dir(&out)?
                 .map(|entry| entry.map(|e| e.file_name()))
                 .collect::<std::io::Result<_>>()?;
             if names
@@ -247,9 +327,9 @@ impl Transaction {
         for item in &receipt.delivered {
             validate_asset_id(&item.id)?;
             let path = if receipt.delivered.len() == 1 {
-                self.out.clone()
+                out.clone()
             } else {
-                self.out.join(&item.id)
+                out.join(&item.id)
             };
             let meta = fs::symlink_metadata(&path)?;
             if !meta.is_file()
@@ -261,13 +341,24 @@ impl Transaction {
                 ));
             }
         }
-        write_atomic_text(
-            &receipt_path(&self.out),
-            &serde_json::to_vec_pretty(&receipt)?,
+        self.install(
+            &self.root.join("pending.feam-receipt.json"),
+            &receipt_file,
+            &old_receipt,
+            &previous_receipt,
         )?;
+        let expected_receipt = serde_json::to_vec_pretty(&receipt)?;
+        if !fs::symlink_metadata(&receipt_file)?.is_file()
+            || read_bounded(&receipt_file, MAX_MANIFEST_BYTES * 4)? != expected_receipt
+        {
+            return Err(changed(&receipt_file));
+        }
         #[cfg(test)]
         tests::crash_at("receipt");
+        self.sync()?; // Persist both installed names before retiring their backups.
         remove_any(&old)?;
+        remove_any(&old_receipt)?;
+        File::open(&self.root)?.sync_all()?;
         fs::remove_file(&intent)?;
         self.sync()?;
         Ok(Some(receipt))
@@ -286,7 +377,16 @@ pub fn stage(
     out: impl AsRef<Path>,
     overwrite: bool,
 ) -> PeerResult<StageReceipt> {
-    let result = stage_delivery(resolved, out.as_ref(), overwrite);
+    stage_with_review(resolved, out.as_ref(), overwrite, || Ok(()))
+}
+
+pub(crate) fn stage_with_review(
+    resolved: &ResolvedProduct,
+    out: &Path,
+    overwrite: bool,
+    check_review: impl Fn() -> PeerResult<()>,
+) -> PeerResult<StageReceipt> {
+    let result = stage_delivery(resolved, out, overwrite, check_review);
     audit::event(
         "stage",
         result.is_ok(),
@@ -300,29 +400,29 @@ fn stage_delivery(
     resolved: &ResolvedProduct,
     out: &Path,
     overwrite: bool,
+    check_review: impl Fn() -> PeerResult<()>,
 ) -> PeerResult<StageReceipt> {
     let out = absolute_path(out)?;
     if resolved.assets.is_empty() {
         return Err(validation("assets", "empty staging inventory"));
     }
-    // Validate path collisions before allocating state. A pending overwrite
-    // may already have installed the output, so check availability after replay.
-    preflight_stage(resolved, &out, true)?;
-    let tx = Transaction::open(&out, true)?.expect("created staging workspace");
-    if let Some(done) = tx.finish()?
-        && done.reference == reference(&resolved.namespace, &resolved.product_id)
-        && done.version == resolved.version
-        && done.manifest_revision == resolved.manifest_revision
-        && done
-            .assets
-            .iter()
-            .map(|a| (&a.id, &a.sha256, a.size))
-            .eq(resolved.assets.iter().map(|a| (&a.id, &a.sha256, a.size)))
-    {
-        return Ok(done);
-    }
     preflight_stage(resolved, &out, overwrite)?;
-    let replace_existing = overwrite && tx.out.try_exists()?;
+    let tx = Transaction::open(&out, true)?.expect("created staging workspace");
+    if tx.root.join("intent.json").try_exists()? {
+        return Err(PeerError::Conflict(
+            "a delivery is pending; run recover-stage on this output".into(),
+        ));
+    }
+    tx.finish()?; // Discard only uncommitted scratch from an earlier copy.
+    let receipt_file = receipt_path(&tx.out);
+    let previous_output = Entry::read(&tx.out)?;
+    let previous_receipt = Entry::read(&receipt_file)?;
+    // Capture the two names before checking availability under the destination lock.
+    preflight_stage(resolved, &tx.out, overwrite)?;
+    if !overwrite && (previous_output.is_some() || previous_receipt.is_some()) {
+        return Err(changed(&tx.out));
+    }
+    check_review()?;
     let payload = tx.root.join("payload");
     let multiple = resolved.assets.len() > 1;
     if multiple {
@@ -376,9 +476,18 @@ fn stage_delivery(
     };
     #[cfg(test)]
     tests::crash_at("copied");
+    check_review()?;
+    if Entry::read(&tx.out)? != previous_output || Entry::read(&receipt_file)? != previous_receipt {
+        return Err(changed(&tx.out));
+    }
+    write_atomic_text(
+        &tx.root.join("pending.feam-receipt.json"),
+        &serde_json::to_vec_pretty(&receipt)?,
+    )?;
     let bytes = serde_json::to_vec_pretty(&StageIntent {
         receipt,
-        replace_existing,
+        previous_output,
+        previous_receipt,
     })?;
     if bytes.len() as u64 > MAX_MANIFEST_BYTES * 4 {
         return Err(validation("receipt", "receipt exceeds recovery limit"));
@@ -413,6 +522,69 @@ mod tests {
         })).unwrap()
     }
 
+    fn interrupt_stage(root: &Path, phase: &str) {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "services::peer_access::staging::tests::process_loss_and_write_limit",
+            ])
+            .env(PHASE, phase)
+            .env(ROOT, root)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(if phase == "limit" { 85 } else { 84 }));
+    }
+
+    #[test]
+    fn explicit_recovery_preserves_replacements_and_matches_filesystem_aliases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let new = vec![42u8; 32 * 1024];
+        fs::write(root.join("src"), &new).unwrap();
+        let out = root.join("data");
+        let alias = root.join("DATA");
+        fs::write(&out, b"reviewed").unwrap();
+        let insensitive = alias.exists();
+        interrupt_stage(root, "intent");
+        fs::rename(&out, root.join("reviewed")).unwrap();
+        fs::write(&out, b"replacement").unwrap();
+        assert!(matches!(recover_stage(&out), Err(PeerError::Conflict(_))));
+        assert_eq!(fs::read(&out).unwrap(), b"replacement");
+        fs::rename(&out, root.join("replacement")).unwrap();
+        fs::rename(root.join("reviewed"), &out).unwrap();
+        let name = if insensitive { &alias } else { &out };
+        assert!(recover_stage(name).unwrap().is_some());
+        assert_eq!(fs::read(&out).unwrap(), new);
+        assert_eq!(fs::read(root.join("replacement")).unwrap(), b"replacement");
+    }
+
+    #[test]
+    fn pending_requests_and_independent_receipts_require_explicit_recovery() {
+        for phase in ["intent", "installed"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path();
+            let new = vec![42u8; 32 * 1024];
+            fs::write(root.join("src"), &new).unwrap();
+            let out = root.join("data");
+            interrupt_stage(root, phase);
+            if phase == "intent" {
+                let mut other = resolved(&root.join("src"), &new);
+                other.version = "another-version".into();
+                assert!(matches!(
+                    stage(&other, &out, false),
+                    Err(PeerError::Conflict(_))
+                ));
+                assert!(!out.exists());
+            }
+            let receipt = receipt_path(&out);
+            fs::write(&receipt, b"independent receipt").unwrap();
+            assert!(matches!(recover_stage(&out), Err(PeerError::Conflict(_))));
+            assert_eq!(fs::read(&receipt).unwrap(), b"independent receipt");
+            fs::rename(receipt, root.join("independent")).unwrap();
+            assert!(recover_stage(&out).unwrap().is_some());
+        }
+    }
+
     #[test]
     fn recovery_preserves_a_destination_created_after_review() {
         let tmp = tempfile::tempdir().unwrap();
@@ -420,16 +592,7 @@ mod tests {
         let new = vec![42u8; 32 * 1024];
         fs::write(root.join("src"), &new).unwrap();
         // The child persists an intent for a previously absent output.
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "services::peer_access::staging::tests::process_loss_and_write_limit",
-            ])
-            .env(PHASE, "intent")
-            .env(ROOT, root)
-            .status()
-            .unwrap();
-        assert_eq!(status.code(), Some(84));
+        interrupt_stage(root, "intent");
         let out = root.join("data");
         fs::write(&out, b"independent write").unwrap();
         assert!(matches!(recover_stage(&out), Err(PeerError::Conflict(_))));
@@ -477,20 +640,7 @@ mod tests {
             fs::write(&src, b"old").unwrap();
             stage(&resolved(&src, b"old"), &out, false).unwrap();
             fs::write(&src, &new).unwrap();
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "services::peer_access::staging::tests::process_loss_and_write_limit",
-                ])
-                .env(PHASE, point)
-                .env(ROOT, root)
-                .status()
-                .unwrap();
-            assert_eq!(
-                status.code(),
-                Some(if point == "limit" { 85 } else { 84 }),
-                "{point}"
-            );
+            interrupt_stage(root, point);
             recover_stage(&out).unwrap();
             let expected: &[u8] = if matches!(point, "copied" | "limit") {
                 b"old"
