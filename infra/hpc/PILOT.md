@@ -2,6 +2,8 @@
 
 The local pilot creates both projects and all input files. Facility paths, accounts and an allocation can be supplied later. Use a new run directory for every independent run. A lockfile contains release identities, asset IDs and digests, so it can travel with workflow code.
 
+The signed Linux image includes the CLI, SDK, native readers and qualification script. To run it directly on a Linux x86-64 host, follow the [v0.2.0 image quickstart](../../docs/releases/v0.2.0.md).
+
 ## Run the example locally
 
 Run these commands from the repository root with Python 3.11 or later. The example uses native Polars and Rasterio readers, a partitioned Parquet fixture, and an Ottawa-area synthetic GeoTIFF.
@@ -19,7 +21,7 @@ snakemake --cores 1 --snakefile "$PWD/infra/hpc/pilot/Snakefile" \
 
 The analysis defaults to full hashing. For a protected sealed store, the site can set `"verify_integrity": false` in the analysis config to use descriptor checks before native reads. The receipt records which check the workflow used.
 
-The original filtered result is three rows with sum 39 and the window contains pixels `[[7, 8]]`. The qualification script publishes an unrelated release, replays the original lock, publishes a correction with sum 139, reports the two runs affected by the original release verifies withdrawal, and checks an isolated restore against the latest grant and withdrawal checkpoint. The run receipt records a SHA-256 of the result. Synthetic runs use one OS identity.
+The original filtered result is three rows with sum 39 and the window contains pixels `[[7, 8]]`. After an unrelated publication, replaying the original lock reproduces its output digest. A correction changes the sum to 139. Qualification identifies the original and replay runs, verifies withdrawal, and checks an isolated restore against the latest grant and withdrawal checkpoint. Synthetic runs use one OS identity.
 
 ## Promote and consume site inputs
 

@@ -1,6 +1,16 @@
 # Feather Mesh 0.2.0 scientific release qualification
 
-This record covers local qualification of CLI/SDK 0.2.0. A facility can supply its own paths, identities, data, scheduler and image digest when it schedules qualification. The executable example and operator procedures are in the [pilot runbook](../infra/hpc/PILOT.md). [Wire and storage contract](data_access_contract.md) · [HPC release workflow](../.github/workflows/hpc.yml)
+The signed Linux amd64 image was published from protected tag `v0.2.0` at commit `da05fb03c7b50dd042d2445cd2d067611cf4ded1`. The release quickstart records the immutable OCI digest, signed SIF checksum, verification key and expected pilot outputs. [Signed image quickstart](releases/v0.2.0.md)
+
+| Tagged Linux job | What passed |
+| --- | --- |
+| [Production publication](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144811595728) | The publisher signed the SIF, pulled it back by OCI digest, verified the bytes, signature, CLI version and revision, and assigned the version and stable channel tags. |
+| [Package integration](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144809654395) | A disposable registry and test signing key exercised publication, signed offline import, a network-isolated scientific run, queued-job pinning and rollback. |
+| [Peer adapter integration](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/47263868194/job/144810593588) | The installed SDK exercised native reads and STAC. Snakemake executed the scientific workflow. |
+
+All six target-site checks await a facility allocation, identities and representative data. Record the pinned image digest, node/job IDs and site observations in the [acceptance checklist](data_access_hpc_checklist.md). The [pilot runbook](../infra/hpc/PILOT.md) supplies the commands and expected outcomes.
+
+## Local qualification
 
 | Deliverable | Evidence from the local macOS run, December 3, 2026 |
 | --- | --- |
@@ -13,4 +23,4 @@ This record covers local qualification of CLI/SDK 0.2.0. A facility can supply i
 
 The final run passed 111 all-feature Rust tests, formatting, Clippy, seven installed-package tests against the optimized CLI, six PTY checks and the manual/fake walkthroughs. Eight operator tests passed on macOS, and the Linux POSIX ACL case is gated to Linux. The synthetic benchmark recorded 492 resolves. At 32 concurrent jobs the metadata-only p95 was 39.3 ms with empty FEAM caches and 36.2 ms with prefilled FEAM caches on this laptop. A terminal recorder test intermittently timed out with its fixed-length mock collector. The fixture now serves retries until the sender acknowledges all four logical events. Eight isolated repetitions and the feature matrix passed. Actual Linux ACLs, facility identity denial, multi-node filesystem semantics and representative I/O require the [target-site checklist](data_access_hpc_checklist.md). A shared index, cross-site transfer and external catalog or lineage exports remain conditional on a measured use case.
 
-Linux CI builds the amd64 SIF and exercises the signed registry round trip, offline import, native reader pilot and rollback. The protected tag run records the production OCI manifest digest and signed SIF checksum. [Pull request checks](https://github.com/STRK-Solutions/Feather-Mesh/pull/73/checks) · [Version tag workflow](https://github.com/STRK-Solutions/Feather-Mesh/actions/workflows/hpc.yml?query=branch%3Av0.2.0)
+The release source, operator workflow and wire format are available for inspection. [Implementation PR checks](https://github.com/STRK-Solutions/Feather-Mesh/pull/73/checks) · [HPC release workflow](../.github/workflows/hpc.yml) · [Wire and storage contract](data_access_contract.md)

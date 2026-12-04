@@ -5,25 +5,53 @@ does not discover peers or scan directories itself: Rust validates the project,
 peer route, manifest revision, lifecycle, and exact inventory before Python
 receives paths.
 
-Install from a clean environment, outside this source directory:
+## Install and verify the SDK
+
+From the repository root, use Python 3.11 or newer and Cargo. The `test` extra
+installs the native readers, STAC client, schema validator and pytest. These
+commands build the matching CLI, install the package in a fresh environment
+and run the protocol and end-to-end tests.
 
 ```bash
-python3 -m venv /tmp/feam-sdk-venv
-/tmp/feam-sdk-venv/bin/python -m pip install ./python_sdk[table,raster,test]
-FEAM_EXECUTABLE="$(pwd)/target/debug/mesh_cli" \
-  /tmp/feam-sdk-venv/bin/python -m pytest python_sdk/tests
+cd feather-mesh
+cargo build --locked -p mesh_cli
+venv=$(mktemp -d)
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install './python_sdk[test]'
+FEAM_E2E=1 FEAM_EXECUTABLE="$PWD/target/debug/mesh_cli" \
+  "$venv/bin/python" -m pytest -q -rs python_sdk/tests
 ```
 
-`FEAM_EXECUTABLE` may instead point to an installed `feam`; callers can also
-pass `executable=` to `Project.open`. The Cargo artifact remains `mesh_cli`.
+For v0.2.0, expect **7 passed**. The end-to-end module requires
+`FEAM_E2E=1` and permission to open IPv4 loopback and private Unix sockets on the test host. It covers a
+native lazy Polars query, STAC search and pagination, and a known Rasterio
+window. Omitting the flag skips that module. For application use, install
+`'./python_sdk[table,raster]'` from the Rust workspace. The signed HPC image
+already contains the SDK and readers. [HPC image quickstart](../../docs/releases/v0.2.0.md)
+
+`FEAM_EXECUTABLE` can also point to an installed `feam`. Callers may pass
+`executable=` to `Project.open`. The Cargo artifact is named `mesh_cli`.
+
+## Read a table
+
+Create the pilot fixture and set `FEAM_PROJECT` to its `consumer` directory.
+Use `feam` on `PATH` or set `FEAM_EXECUTABLE` in the notebook or job
+environment. [Pilot fixture setup](../../infra/hpc/PILOT.md#run-the-example-locally)
 
 ```python
+import os
+
+import polars as pl
 from feam import Project
 
-project = Project.open("/work/client-project")
-table = project.resolve_table("product://climate/observations", version="v3")
-query = project.scan_table("product://climate/observations", version="v3")
-result = query.filter(...).select(...).collect()
+project = Project.open(os.environ["FEAM_PROJECT"])
+query = project.scan_table("product://climate/stations", version="v1")
+result = (
+    query.filter(pl.col("station") > 1)
+    .select(pl.len().alias("rows"), pl.col("temperature").sum().alias("sum"))
+    .collect()
+)
+print(result.to_dicts())  # [{'rows': 3, 'sum': 39}]
 ```
 
 `query` is a native `polars.LazyFrame` built with `glob=False` from the pinned
