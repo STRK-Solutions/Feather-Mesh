@@ -10,6 +10,7 @@ from typing import Any
 
 from .exceptions import ExecutableNotFoundError, ProtocolError, error_for
 from .models import Asset, Product, product_from_wire
+from .workflow import WorkflowRun
 
 PROTOCOL = "feam.peer.v1"
 
@@ -32,13 +33,23 @@ class Project:
         args = ["resolve", reference, "--version", version]
         if verify_integrity:
             args.append("--verify-integrity")
-        return product_from_wire(self._call(args))
+        product = product_from_wire(self._call(args))
+        self._check_verification(product, verify_integrity)
+        return product
 
-    def resolve_asset(self, reference: str, *, version: str, asset: str) -> Asset:
+    @staticmethod
+    def _check_verification(product: Product, strict: bool):
+        if strict and (not product.assets or any(a.verification != "verified" or not a.sha256 for a in product.assets)):
+            raise ProtocolError("strict verification requires per-asset evidence from a compatible feam executable", kind="incompatible_protocol")
+
+    def resolve_asset(self, reference: str, *, version: str, asset: str, verify_integrity: bool = False) -> Asset:
         if not version:
             raise ValueError("a pinned version is required for direct data access")
-        value = self._call(["resolve", reference, "--version", version, "--asset", asset])
-        product = product_from_wire(value)
+        args = ["resolve", reference, "--version", version, "--asset", asset]
+        if verify_integrity:
+            args.append("--verify-integrity")
+        product = product_from_wire(self._call(args))
+        self._check_verification(product, verify_integrity)
         if len(product.assets) != 1:
             raise ProtocolError("resolve --asset did not return exactly one asset", kind="protocol_error")
         return product.assets[0]
@@ -62,6 +73,15 @@ class Project:
         except ImportError as error:
             raise ImportError("install feam[table] to use scan_table") from error
         return pl.scan_parquet([str(path) for path in table.paths], glob=False, hive_partitioning=False)
+
+    def workflow_run(self, lock, *, run_id: str, revision: str, environment: str, verify_integrity: bool = True) -> WorkflowRun:
+        return WorkflowRun(self, Path(lock), run_id, revision, environment, verify_integrity)
+
+    def affected_runs(self, reference: str, *, version: str, store=None) -> list[str]:
+        args = ["workflow", "impact", reference, "--version", version]
+        if store is not None:
+            args.extend(["--store", os.fspath(store)])
+        return self._call(args)["runs"]
 
     def _call(self, arguments: list[str]) -> dict[str, Any]:
         command = [self.executable, "--project", os.fspath(self.root), "--format", "json", *arguments]

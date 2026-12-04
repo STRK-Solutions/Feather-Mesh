@@ -63,6 +63,7 @@ impl Fixture {
             role: "data".into(),
             media_type: "image/tiff; application=geotiff".into(),
             digest_opt_out: false,
+            raster: None,
         }];
         publish(&project, &raster).unwrap();
         if task.setup == "withdrawn" {
@@ -71,6 +72,7 @@ impl Fixture {
         if task.setup == "unavailable" {
             let mut config = project.config().clone();
             config.peers.push(PeerRouteConfig {
+                promotion_uid: None,
                 alias: "missing".into(),
                 namespace: "unavailable".into(),
                 path: "peers/missing".into(),

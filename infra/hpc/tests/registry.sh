@@ -110,6 +110,7 @@ oras manifest fetch --output "$work/manifest.json" "$repo@$digest"
 python3 infra/hpc/update.py --root "$work/offline" import "$digest" --image "$work/signed.sif" \
     --manifest "$work/manifest.json" --key "$work/test.pub" --canary "${canary[@]}"
 cmp "$work/offline/current.sif" "$work/site/current.sif"
+sudo unshare --net -- apptainer exec --contain --cleanenv "$work/offline/current.sif" python /opt/feam/pilot/qualify.py
 
 # Exercise publication order, job pinning, and a persistent site rollback with
 # two distinct signed builds. Both versions exist only in this test registry.

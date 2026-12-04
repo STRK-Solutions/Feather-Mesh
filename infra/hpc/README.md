@@ -6,7 +6,9 @@ A transfer host polls `stable-amd64`, verifies the release, and runs a blocking
 compute-node canary before switching `current.sif` on shared storage. Batch
 jobs can use the installed image with no registry access.
 
-The [release public key](release-public.pem) verifies the published SIF. Use the key from a trusted release tag when provisioning the transfer host.
+Provision the transfer host with the public key from its approved release tag. The updater checks the SIF signature with that key. [Release verification key](release-public.pem)
+
+The 0.2.0 image definition packages a matching CLI and SDK wheel, pinned Linux amd64 reader dependencies, installed Python and system package inventories, and a native Parquet/GeoTIFF smoke test. The wheel is under `/opt/feam/wheels`, the locked Rust graph is in `/opt/feam/Cargo.lock`, and `/opt/feam/SHA256SUMS` covers the CLI, wheel and inventories. The Linux packaging workflow exercises signed offline import and the reader pilot in a network-isolated process. The cluster acceptance procedure uses an independently pinned image and site data. [Scientific pilot and recovery](PILOT.md)
 
 ## Publish a release
 
@@ -26,7 +28,7 @@ The [release public key](release-public.pem) verifies the published SIF. Use the
    openssl pkey -in release-private.pem -pubout -out release-public.pem
    ```
 
-3. Tag the intended commit with a final version such as `v0.1.0` and push that
+3. Tag the intended commit with a final version such as `v0.2.0` and push that
    tag. CI runs the [Rust and adapter checks](../../.github/workflows/rust.yml)
    on the tagged commit. It builds with the Cargo lockfile and pins the base
    image and Linux tools. A disposable TLS registry exercises the full
@@ -34,7 +36,7 @@ The [release public key](release-public.pem) verifies the published SIF. Use the
    Only the protected tag job can use the release key and `packages: write`.
 4. The release job signs the tested SIF, uploads it via `oras://`, then pulls it
    by manifest digest and checks its bytes, signature, version, and Git revision.
-   It assigns `v0.1.0-amd64` once. A retry reuses the signed release at that
+   It assigns `v0.2.0-amd64` once. A retry reuses the signed release at that
    tag after verifying its identity. The newest final version becomes
    `stable-amd64`. The job summary records the OCI manifest digest and SIF
    checksum. The Git tag versions the image and `feam --version` reports the
@@ -153,9 +155,9 @@ registries. Confirm the digest before assigning the site's channel. Configure
 set -e
 upstream=ghcr.io/strk-solutions/feather-mesh-hpc
 mirror=registry.site.example/research/feather-mesh-hpc
-digest=$(oras resolve "$upstream:v0.1.0-amd64")
-oras cp "$upstream@$digest" "$mirror:v0.1.0-amd64"
-test "$(oras resolve "$mirror:v0.1.0-amd64")" = "$digest"
+digest=$(oras resolve "$upstream:v0.2.0-amd64")
+oras cp "$upstream@$digest" "$mirror:v0.2.0-amd64"
+test "$(oras resolve "$mirror:v0.2.0-amd64")" = "$digest"
 oras tag "$mirror@$digest" stable-amd64
 ```
 

@@ -60,3 +60,15 @@ def test_missing_executable_malformed_json_and_typed_error_are_distinct(tmp_path
     error = {"protocol": "feam.peer.v1", "error": {"kind": "dataset_not_registered", "message": "not registered"}}
     with pytest.raises(NotFoundError):
         Project.open(root, executable=executable(tmp_path, "", json.dumps(error), 4)).resolve("product://climate/x", version="v1")
+
+
+def test_strict_verification_rejects_old_request_only_response(tmp_path):
+    wire = dict(protocol="feam.peer.v1", namespace="climate", product_id="x", version="v1",
+                manifest_revision=1, data_kind="table", data_format="parquet",
+                integrity_verified=True, assets=[dict(id="a", project_access_path="/path",
+                media_type="application/octet-stream", role="data", size=1, sha256=None)])
+    project = Project.open(tmp_path, executable=executable(tmp_path, json.dumps(wire)))
+    with pytest.raises(ProtocolError, match="per-asset evidence"):
+        project.resolve("product://climate/x", version="v1", verify_integrity=True)
+    with pytest.raises(ProtocolError, match="per-asset evidence"):
+        project.resolve_asset("product://climate/x", version="v1", asset="a", verify_integrity=True)

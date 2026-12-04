@@ -1,0 +1,22 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+analysis_config = str(Path(config["analysis"]).resolve())
+settings = json.loads(Path(analysis_config).read_text())
+analysis_script = str(Path(workflow.basedir, "analysis.py").resolve())
+
+rule reproduce:
+    input:
+        lock=settings["lock"],
+        config=analysis_config
+    output:
+        result=config.get("result", "result.json"),
+        receipt=config.get("receipt", "receipt.json")
+    run:
+        subprocess.run([
+            *config.get("runtime", [sys.executable]),
+            config.get("script", analysis_script),
+            input.config, output.result, output.receipt,
+        ], check=True)
