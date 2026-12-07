@@ -6,7 +6,7 @@
 
 This STRK-Solutions repository contains the capstone work for Feather Mesh, an HPC-oriented data catalog / data mesh project. The repo includes the Rust workspace for the Feather Mesh implementation, supporting diagrams, and project documentation.
 
-This root README is intentionally high level. For setup, usage, and implementation details, use the README inside each subproject directory.
+**Deploying on HPC?** The v0.2.0 quickstart gives the signed Linux amd64 image, its checksum and public key, a runnable scientific smoke test, and the upgrade and rollback procedure. [Signed image quickstart](docs/releases/v0.2.0.md)
 
 New to the project? Start with [`map.md`](map.md). It explains the architecture,
 important terminology, document authority, and useful code entry points. The map
@@ -16,12 +16,11 @@ For agent-specific repository guidance, use [`AGENTS.md`](/AGENTS.md). Keep that
 
 For peer data access, start with the [requirements](docs/data_access.md), the settled
 [contract](docs/data_access_contract.md), and the
-[implementation workplan](data_access_implementation_workplan.md). The workplan's
-execution record distinguishes locally delivered behavior from target-HPC
-acceptance that is still pending.
+[HPC acceptance checklist](docs/data_access_hpc_checklist.md). Source and tests
+establish implemented behavior; target-HPC acceptance remains separate.
 
 The [FEAM documentation site](demo_site/README.md) contains a concise product
-overview and model-readable agent context; its static build runs in CI.
+overview and agent guidance. CI builds it as a downloadable artifact.
 
 ## Repository Overview
 
@@ -39,10 +38,6 @@ Key parts of this directory include:
 
 See [`feather-mesh/README.md`](/feather-mesh/README.md) for workspace layout, crate boundary notes, build guidance, and the `cargo test` command.
 
-### `diagrams/`
-
-Stores architecture, schema, and workflow visuals used to explain the system design and project direction. These files are useful for understanding the conceptual model without digging into code first.
-
 ### `imgs/`
 
 Holds image assets used by the documentation and project branding, including the Feather Mesh logo files referenced by README content.
@@ -52,15 +47,16 @@ Holds image assets used by the documentation and project branding, including the
 Contains CI for Rust, optional feature combinations, Python/Polars/Rasterio/STAC
 integration, terminal workflows, and structural agent-context checks.
 
+For sealed releases, workflow locks, the Snakemake example and provider recovery, see the [scientific HPC pilot](infra/hpc/PILOT.md).
+
+For HPC installation, follow the [Apptainer release and cluster update runbook](infra/hpc/README.md).
+It covers signed SIF publication to GHCR, compute-node validation, shared images, and rollback.
+
 ### `.codex/skills/`
 
 Contains the repository's task-specific AI-SDLC guidance. These skills route
 Rust, CLI, peer-access, and context-maintenance work to the correct contracts,
 owners, tests, and validation commands.
-
-### `proposal.md`
-
-Contains project-level written documentation separate from the implementation directories. Use this for broader context on the capstone proposal and framing.
 
 ### `Feather_Mesh_PDD_Revised.pdf`
 
@@ -73,10 +69,11 @@ The product definition document, outlining an in-depth overview of the Feather M
 - If you are investigating peer manifests, direct reads, staging, Python, or
   STAC, read the [peer data-access contract](docs/data_access_contract.md).
 - If you are investigating the TUI or hosted assistant, read the
-  [Stage-1 contract](docs/tui_agent_stage1_contract.md) and
-  [acceptance record](docs/tui_agent_stage1_acceptance.md).
-- For the proposed on-demand browser demo on Ubuntu or disposable cloud compute, with hosted assistance, shared datasets, retained research evidence, and Terraform/Ansible provisioning, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
+  [TUI and agent-harness design](docs/tui_agent_harness_design.md) and use the
+  validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/).
+- For the design of the Ubuntu browser demo, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
 - To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- W0's [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) are available; deployed services remain later work.
-- For the initial static docs site and its local preview/build commands, see [`demo_site/`](demo_site/README.md). It is not yet hosted or integrated into the Ubuntu web demo.
-- If you want architecture context, browse `diagrams/`, `proposal.md`, `Feather_Mesh_PDD_Revised.pdf`, and [`feather-mesh/README.md`](/feather-mesh/README.md).
+- For demo operations, see the [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [Ubuntu deployment and acceptance record](docs/ubuntu_web_dev_demo_acceptance.md).
+- To preview or build the static documentation site locally, follow the [site README](demo_site/README.md).
+- If you want architecture context, browse `Feather_Mesh_PDD_Revised.pdf`,
+  [`map.md`](map.md), and [`feather-mesh/README.md`](/feather-mesh/README.md).

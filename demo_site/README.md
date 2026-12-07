@@ -7,9 +7,8 @@ repository's contracts or implementation.
 
 The site is built automatically on pull requests and pushes to `main` by
 [the documentation workflow](../.github/workflows/docs-site.yml). The workflow
-uploads the generated static site as a build artifact. It does not deploy or
-publish a hosted service; integration with the planned Ubuntu demo remains a
-separate workplan task.
+uploads the generated static site as a build artifact. To preview the artifact
+locally, download and extract it, then serve its directory with a static web server.
 
 ## Preview locally
 

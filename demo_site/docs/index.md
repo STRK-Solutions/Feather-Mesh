@@ -54,8 +54,9 @@ separate:
   guide and the project's important behavioral boundaries.
 - [Web demo design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_design.md)
   and [web demo workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_workplan.md)
-  describe the separate, planned browser demo. This documentation site is
-  static and does not imply that the web demo has been deployed.
+  describe the Ubuntu browser demo. The
+  [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md)
+  documents its deployment and the checks performed there.
 
 ## Current interfaces
 

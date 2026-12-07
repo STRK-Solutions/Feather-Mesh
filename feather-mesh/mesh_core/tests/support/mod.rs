@@ -75,6 +75,8 @@ pub fn table_request() -> PublicationRequest {
         usage_policy: "internal".into(),
         classification: "internal".into(),
         quality: "production".into(),
+        quality_evidence: BTreeMap::new(),
+        retain_until: None,
         assets: vec![
             DeclaredAsset {
                 id: "part-000".into(),
@@ -82,6 +84,7 @@ pub fn table_request() -> PublicationRequest {
                 role: "data".into(),
                 media_type: "application/vnd.apache.parquet".into(),
                 digest_opt_out: false,
+                raster: None,
             },
             DeclaredAsset {
                 id: "part-001".into(),
@@ -89,6 +92,7 @@ pub fn table_request() -> PublicationRequest {
                 role: "data".into(),
                 media_type: "application/vnd.apache.parquet".into(),
                 digest_opt_out: false,
+                raster: None,
             },
         ],
         lineage: vec![],
@@ -102,6 +106,7 @@ pub fn table_request() -> PublicationRequest {
                 ("temperature".into(), "celsius".into()),
             ]),
             partition_columns: vec![],
+            key_columns: vec![],
         }),
         raster: None,
     }
@@ -114,6 +119,7 @@ pub fn configure_client(client: &Project, provider_serving: &Path) {
     std::os::unix::fs::symlink(provider_serving, peer_dir.join("nearby-climate")).unwrap();
     let mut config = client.config().clone();
     config.peers.push(PeerRouteConfig {
+        promotion_uid: None,
         alias: "nearby-climate".into(),
         namespace: "climate".into(),
         path: PathBuf::from("peers/nearby-climate"),

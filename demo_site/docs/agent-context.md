@@ -50,20 +50,20 @@ Read the sources that govern the task:
   routes work to the owning crate, task skills, and validation.
 - [`map.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/map.md)
   is a detailed repository orientation, not a contract.
-- [Peer data-access requirements](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access.md),
-  [settled contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_contract.md),
-  and [workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/data_access_implementation_workplan.md)
-  govern peer access. The contract and confirmed requirements take precedence
-  over historical plans.
+- The [confirmed peer data-access requirements](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access.md)
+  and [settled contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_contract.md)
+  govern peer access. The [HPC checklist](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_hpc_checklist.md)
+  lists the checks to run at each facility.
 - [Workspace README](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/feather-mesh/README.md)
   documents CLI usage and Rust workspace commands.
 - [TUI and agent harness design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/tui_agent_harness_design.md)
   describes the optional assistant/TUI behavior and its evidence boundaries.
 
-The browser-based Ubuntu demo is a separate proposed service. Its
-[design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_design.md)
-and [workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_workplan.md)
-do not make planned web or cloud components implemented.
+For the Ubuntu browser demo, consult the
+[design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_design.md),
+[workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_workplan.md),
+and [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md)
+for deployment evidence and remaining checks.
 
 ## Working rules
 

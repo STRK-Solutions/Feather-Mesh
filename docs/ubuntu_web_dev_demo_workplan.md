@@ -194,9 +194,6 @@ W0 provides `web_demo/{schemas,tests,validate.py,README.md}`, `infra/demo/{examp
 The static documentation site in [`demo_site/`](../demo_site/README.md) is
 implemented independently of the web/control service. CI builds it and retains
 a downloadable artifact; hosting it in the Ubuntu demo remains future work.
-The paths below are future web/control and infrastructure deliverables, not
-runnable paths today. W0 records any justified layout adjustment and updates
-routing/commands immediately.
 
 ```text
 web_demo/                             new web/control services, separate from FEAM authority

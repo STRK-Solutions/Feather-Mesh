@@ -12,4 +12,6 @@ on the target shared filesystem before describing peer access as HPC-accepted.
 | Read performance | Record Rasterio window size/block layout/CRS/nodata and Polars fixed-shard query timing/memory allocation for representative data. | Pending: representative HPC data unavailable locally |
 | Staging recovery | Exercise source/output aliases, overlap, failed overwrite, and receipt-write failure on disposable target-mount fixtures; verify prior destinations/provider bytes. | Pending: target filesystem unavailable locally |
 
-Local evidence is recorded in the [implementation workplan](../data_access_implementation_workplan.md#8-execution-record-for-the-implementing-agent). Do not replace any row above with local permission mocks.
+Local evidence is recorded in the [0.2.0 validation record](production_release_0_2_validation.md). Do not replace any row above with local permission mocks.
+
+Facility inputs can be supplied at scheduling time. The executable pilot, synthetic expected values, two-node benchmark, independent grants/withdrawal checkpoint, and quarantine restore commands are in the [pilot runbook](../infra/hpc/PILOT.md). Attach site evidence for each row, including observed filesystem locking and rename semantics, ACL model, package digest and dated steward/operator sign-off.

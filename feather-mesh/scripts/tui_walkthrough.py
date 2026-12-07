@@ -2,7 +2,7 @@
 """Disposable manual/fake/live PTY walkthrough with explicit local user choices.
 Requires pyte; it is an acceptance driver, never a production auto-approval mode.
 """
-import argparse, codecs, json, os, subprocess, sys, shutil, tempfile, time
+import argparse, codecs, json, os, re, subprocess, sys, shutil, tempfile, time
 from pathlib import Path
 import pyte
 from test_tui_pty import Session, CLI, WORKSPACE
@@ -22,6 +22,13 @@ class ScreenSession(Session):
     def ask(self,text):
         self.send('a'+text+'\r');self.until('Assistant response received.',120)
     def review(self): self.until('y confirm')
+
+    def confirm_operation(self, expected_state="committed"):
+        match = re.search(r"\bOperation: ([\w-]+)", self.text())
+        if match is None:
+            raise AssertionError(f"Missing operation ID on the review screen:\n{self.text()}")
+        self.send("y")
+        self.until(f"Operation {expected_state}: {match[1]}")
 
 def event(tool,args,id): return {'ToolCall':{'id':id,'name':tool,'arguments':args}}
 def replay_turns(kind):
@@ -105,10 +112,14 @@ allow_provider_fallbacks = false
                 prompt = ('I have selected a NEW local operation and explicitly request a fresh product.stage review for its current handle. The earlier denied operation stays denied; this is a new user request, not an automatic retry.' if fresh_after_denial else 'I have selected a new local operation. Open a fresh product.stage review using ONLY the currently selected handle. Do not reuse a prior denied or committed operation.')
                 s.send('a'+prompt+'\r');s.review()
         proposal(destination);s.send('n');assert not destination.exists();report['checks'].append('denied stage produces no output')
-        proposal(destination, fresh_after_denial=True);s.send('y');s.wait(lambda:destination.joinpath('part-000').exists());s.until('committed')
+        proposal(destination, fresh_after_denial=True)
+        s.confirm_operation()
+        assert (destination / 'part-000').is_file()
         receipt=json.loads(destination.with_name('staged data.feam-receipt.json').read_text());assert receipt['version']=='v1';assert len(receipt['assets'])==2
         report['checks'].append('confirmed stage receipt and exact two-asset inventory')
-        changed=root/'changed output';proposal(changed);changed.write_text('preserved bytes');s.send('y');s.until('failed_before_commit');assert changed.read_text()=='preserved bytes';report['checks'].append('changed destination invalidates review')
+        changed=root/'changed output';proposal(changed);changed.write_text('preserved bytes')
+        s.confirm_operation('failed_before_commit')
+        assert changed.read_text()=='preserved bytes';report['checks'].append('changed destination invalidates review')
         collect_usage(s,consumer,'consumer');s.send('q');s.finish()
         s=launch(provider,'producer');draft=json.loads(provider.joinpath('observations-v1.json').read_text());draft['version']='v3';draft['contact']='';path=provider/'draft with spaces.json';path.write_text(json.dumps(draft))
         s.command(f'draft load "{path}"');s.until('Draft loaded')
@@ -120,13 +131,13 @@ allow_provider_fallbacks = false
         s.command('draft validate');s.review();s.send('y');s.until('validated metadata')
         if args.mode!='manual':
             s.send('h');s.until('Selected handle');s.send('aPropose publication.publish using the locally selected validated operation handle.\r');s.review()
-        s.send('y');s.until('committed')
+        s.confirm_operation()
         manifest=json.loads(provider.joinpath('serving/manifest.json').read_text());assert any(v['version']=='v3' for p in manifest['products'] for v in p['versions']);report['checks'].append('incomplete draft, supplied contact patch, validated publication')
         s.command('withdraw product://foreign/observations v3 invalid');s.until('only local namespace')
         s.command('withdraw product://climate/observations v3 acceptance-complete');s.review()
         if args.mode!='manual':
             s.send('h');s.until('Selected handle');s.send('aPropose product.withdraw using the selected local handle.\r');s.review()
-        s.send('y');s.until('committed')
+        s.confirm_operation()
         result=subprocess.run([str(executable),'--project',str(provider),'--format','json','resolve','product://climate/observations','--version','v3'],capture_output=True)
         assert result.returncode==5;assert b'withdrawn_version' in result.stderr;report['checks'].append('cross-namespace rejection and local withdrawal')
         collect_usage(s,provider,'producer');s.send('q');s.finish()
