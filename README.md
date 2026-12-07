@@ -68,8 +68,7 @@ The product definition document, outlining an in-depth overview of the Feather M
 - If you are investigating the TUI or hosted assistant, read the
   [TUI and agent-harness design](docs/tui_agent_harness_design.md) and use the
   validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/).
-- For the proposed on-demand browser demo on Ubuntu or disposable cloud compute, with hosted assistance, shared datasets, retained research evidence, and Terraform/Ansible provisioning, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
-- To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- W0's [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) are available; deployed services remain later work.
+- The Ubuntu web demo gives participants a browser terminal for discovering and reading published datasets. The [browser acceptance record](docs/ubuntu_web_dev_demo_acceptance.md) and [October climate deployment record](docs/evaluations/web-demo/u09-ubuntu-climate-deployment-status.md) describe what participants could access in those runs.
+- For web-demo development, start with the [design](docs/ubuntu_web_dev_demo_design.md) and [workplan](docs/ubuntu_web_dev_demo_workplan.md). Operators can use the [preflight and deployment guide](infra/demo/README.md).
 - If you want architecture context, browse `Feather_Mesh_PDD_Revised.pdf`,
   [`map.md`](map.md), and [`feather-mesh/README.md`](/feather-mesh/README.md).

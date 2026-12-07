@@ -47,7 +47,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes operator@ubuntu.example.invali
 No packages/accounts/mounts/services are changed. Expected missing resources
 and permission-denied probes must be reviewed, not converted to empty results.
 W0 preceded delegated sudo access, so the owner supplied these exact read-only
-commands' output; the [reviewed evidence](../../docs/evaluations/web-demo/w0-privileged-preflight.json)
+commands' output; the [reviewed evidence](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-privileged-preflight.json)
 closes that gate. The deployment account now supports noninteractive sudo.
 Use the same probes with `sudo -n` through that account when a fresh inventory
 is needed before later provisioning; keep raw workload details private:
@@ -159,7 +159,7 @@ The script refuses non-VM/non-Ubuntu/non-x86-64/non-systemd targets, creates one
 64 MiB temporary ext4 loop filesystem, verifies UUID/remount persistence and a
 transient constrained systemd unit, then unmounts/removes its own scope. It does
 not install dependencies or reconfigure namespaces. W0 execution passed on the
-actual QEMU guest; [artifact provenance](../../docs/evaluations/web-demo/w0-linux-artifacts.json)
+actual QEMU guest; [artifact provenance](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-linux-artifacts.json)
 records the image/package/probe hashes. Reboot and rootless enforcement tests
 are W1/W7, not implied by this probe.
 

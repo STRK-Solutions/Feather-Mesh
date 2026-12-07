@@ -85,7 +85,7 @@ pipeline promote --root /datasets/pipeline --id JOB_UUID
 
 An omitted `--inbox` invokes the approved, checksum-pinned bounded fetch. Initial
 acquisition of objects without known hashes is a separately reviewed operator
-action; [the W4 source proposal](../docs/evaluations/web-demo/w4-source-proposal.md)
+action; [the W4 source proposal](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w4-source-proposal.md)
 records the first approved scope. Raw bytes and reports remain outside `serving/`.
 
 Every FEAM invocation is an argument array anchored to the explicit provider
@@ -126,8 +126,8 @@ selection and three sequential job templates are documented in
 sidecars remain private pipeline inputs; FEAM registers exactly one bounded
 GeoTIFF asset per product.
 
-The [MAC source-reader receipt](../docs/evaluations/web-demo/w4-mac-real-source-readers.json)
-and [candidate review](../docs/evaluations/web-demo/w4-mac-candidate-review.json)
+The [MAC source-reader receipt](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w4-mac-real-source-readers.json)
+and [candidate review](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w4-mac-candidate-review.json)
 describe real private local outputs. They do not establish Ubuntu publication,
 release approval or sandbox access. To rerun native readers on a private candidate:
 

@@ -50,7 +50,7 @@ operator smoke path, consumed by the proxy and stripped before the sandbox.
 The image's launcher invokes manual FEAM with a fixed project path. Hosted
 capability is compiled in; no provider credential or live dispatch is configured.
 Use the [W1 operator runbook](../infra/demo/W1.md) for build, VM and actual-host
-commands. [Execution evidence](../docs/evaluations/web-demo/w1-progress.md)
+commands. [Execution evidence](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w1-progress.md)
 distinguishes local tests, native builds, VM proof and actual Ubuntu acceptance.
 
 ## Participant services
@@ -72,5 +72,5 @@ participant data remain outside the public checkout.
 The participant image uses explicit hosted mode and requires scoped model/event
 sockets and read-only configuration. W1 manual mode is still an operator test
 path. A missing recording/archive/budget dependency must be shown as unavailable.
-See the [implementation record](../docs/evaluations/web-demo/w2-w7-progress.md)
+See the [implementation record](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w2-w7-progress.md)
 for tests completed and the environment gates that remain open.
