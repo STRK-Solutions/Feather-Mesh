@@ -19,6 +19,9 @@ For peer data access, start with the [requirements](docs/data_access.md), the se
 [HPC acceptance checklist](docs/data_access_hpc_checklist.md). Source and tests
 establish implemented behavior; target-HPC acceptance remains separate.
 
+The [FEAM documentation site](demo_site/README.md) contains a concise product
+overview and agent guidance. CI builds it as a downloadable artifact.
+
 ## Repository Overview
 
 ### `feather-mesh/`
@@ -68,8 +71,9 @@ The product definition document, outlining an in-depth overview of the Feather M
 - If you are investigating the TUI or hosted assistant, read the
   [TUI and agent-harness design](docs/tui_agent_harness_design.md) and use the
   validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/).
-- For the proposed on-demand browser demo on Ubuntu or disposable cloud compute, with hosted assistance, shared datasets, retained research evidence, and Terraform/Ansible provisioning, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
+- For the design of the Ubuntu browser demo, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
 - To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- W0's [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) are available; deployed services remain later work.
+- For demo operations, see the [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [Ubuntu deployment and acceptance record](docs/ubuntu_web_dev_demo_acceptance.md).
+- To preview or build the static documentation site locally, follow the [site README](demo_site/README.md).
 - If you want architecture context, browse `Feather_Mesh_PDD_Revised.pdf`,
   [`map.md`](map.md), and [`feather-mesh/README.md`](/feather-mesh/README.md).

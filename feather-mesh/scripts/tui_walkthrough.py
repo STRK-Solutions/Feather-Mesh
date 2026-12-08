@@ -86,7 +86,10 @@ allow_provider_fallbacks = false
             report.setdefault('usage',{})[kind]=json.loads((project/'.feam/exports/usage.json').read_text())
         consumer=demo/'client with spaces';provider=demo/'provider';s=launch(consumer,'consumer')
         assert not (consumer/'registry.db').exists();report['checks'].append('unrelated cwd and spaced path without registry')
-        s.send('\t');s.until('unavailable');s.send('\t\t\t\t\t\t');s.pump()
+        s.send('\t')
+        s.until('Source product shapes')
+        s.send('\t')
+        s.until('unavailable')
         s.send('/observations\r');s.until('2 versions;');s.send('\r');s.until('manifest_revision');s.send('e');s.until('Python SDK');s.command('export table-example.txt');s.review();s.send('y');s.until('Saved')
         assert (consumer/'.feam/exports/table-example.txt').is_file();report['checks'].append('discovery, partial coverage, pinned metadata and export')
         def execute_example(name,assertions):
