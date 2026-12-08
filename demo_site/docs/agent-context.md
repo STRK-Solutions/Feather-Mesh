@@ -48,22 +48,11 @@ Read the sources that govern the task:
 
 - [`AGENTS.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/AGENTS.md)
   routes work to the owning crate, task skills, and validation.
-- [`map.md`](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/map.md)
-  is a detailed repository orientation, not a contract.
-- The [confirmed peer data-access requirements](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access.md)
-  and [settled contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_contract.md)
-  govern peer access. The [HPC checklist](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_hpc_checklist.md)
-  lists the checks to run at each facility.
-- [Workspace README](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/feather-mesh/README.md)
-  documents CLI usage and Rust workspace commands.
-- [TUI and agent harness design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/tui_agent_harness_design.md)
-  describes the optional assistant/TUI behavior and its evidence boundaries.
+- The [repository guide](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/README.md) traces one dataset from publication to reuse.
+- The [peer contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_contract.md) records confirmed requirements and settled behavior. The [facility checklist](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/infra/hpc/PILOT.md#facility-acceptance-checklist) defines the checks to run on the target cluster.
+- The [workspace README](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/feather-mesh/README.md) documents CLI usage and Rust commands. Its [TUI and assistant section](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/feather-mesh/README.md#optional-project-tui-and-hosted-assistant) covers review boundaries and supported features.
 
-For the Ubuntu browser demo, consult the
-[design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_design.md),
-[workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_workplan.md),
-and [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md)
-for deployment evidence and remaining checks.
+For the Ubuntu browser demo, the [web contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_contract.md) defines the architecture. The [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md) records dated deployment results and [open delivery gates](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md#open-and-deferred-delivery-gates).
 
 ## Working rules
 

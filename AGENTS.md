@@ -12,9 +12,7 @@ Feather Mesh is an HPC-oriented data catalog and data mesh project. The current 
 
 ## Peer Data Access Routing
 
-Explicit user instructions take precedence. For peer data access, read [requirements](docs/data_access.md) and the settled [contract](docs/data_access_contract.md). Confirmed requirements and the contract govern; source and tests establish observed behavior.
-
-Peer publication uses authoritative provider `serving/manifest.json` records and first-class direct reads. Legacy SQLite remains separate and is not a peer authority. `mesh_core::services::peer_access` owns project config, manifests, inspection, refresh, resolution, and staging; `mesh_core::stac`/`stac_http` are derived adapters; `python_sdk/` is the supported subprocess adapter. Older PDDs and plans are historical for this feature; see the [older agent-plan notice](feather-mesh/.agents/feather_mesh_workplan.md).
+For peer data access, read the [peer contract](docs/data_access_contract.md). Its confirmed requirements, storage formats and adapter contracts govern. `mesh_core::services::peer_access` owns project config, manifests, inspection, refresh, resolution and staging. Providers explicitly register in `serving/manifest.json`. Python and STAC derive their results from that same authority. SQLite implements a separate legacy workflow.
 
 Use [feam-peer-data-access](.codex/skills/feam-peer-data-access/SKILL.md) for publication/manifests, project/peer resolution, cache refresh, SDK, STAC, and peer staging changes, including adapter-only work. Also use [feam-rust-workflow](.codex/skills/feam-rust-workflow/SKILL.md) for Rust, [feam-cli-contract](.codex/skills/feam-cli-contract/SKILL.md) for CLI/protocol changes, and [feam-agent-context-maintainer](.codex/skills/feam-agent-context-maintainer/SKILL.md) when context or component commands change.
 
@@ -22,15 +20,13 @@ For sealed releases, verified staging, workflow receipts, scientific granules an
 
 ## TUI and Agent Harness Routing
 
-For TUI and agent-harness work, read the [design](docs/tui_agent_harness_design.md) and use the validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/). Apply the Rust, CLI, peer-access, and context-maintenance skills above as appropriate; live router traffic requires explicit opt-in.
+Read the [TUI and assistant guide](feather-mesh/README.md#optional-project-tui-and-hosted-assistant) and use the [terminal validation scripts](feather-mesh/scripts/). The TUI owns local confirmation, the agent proposes bounded actions, and core services execute validated workflows. Live router traffic requires explicit opt-in.
 
 ## Web Demo Routing
 
-For web-accessible demo work, read the [design](docs/ubuntu_web_dev_demo_design.md) and [development workplan](docs/ubuntu_web_dev_demo_workplan.md). The workplan owns task status, Mac/Linux/Ubuntu execution boundaries, dependencies, and deployment/evidence gates. Source and tests establish implemented Web/IaC components; local tests do not establish Ubuntu or cloud acceptance.
+The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines service ownership and private IPC. The [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) records dated Ubuntu, browser and model evidence and outstanding gates. The [participant walkthrough](web_demo/README.md#ottawa-climate-walkthrough) shows the actual discovery/read/stage sequence. [Operator preflight](infra/demo/README.md), [service provisioning](infra/demo/PROVISIONING.md), [browser routing](infra/demo/BROWSER_ACCESS.md) and [site lifecycle](infra/demo/SITE_LIFECYCLE.md) cover their respective operations. Preserve research data and verify a private Mac copy before destructive teardown. Cloud/R2 are shelved.
 
-The active demo runs on Ubuntu with Cloudflare browser access and OpenRouter. Cloud hosts and R2 are shelved; the workplan defines the functional delivery gate and deferred extended tests. Research traces/exports must survive stop and have a verified private Mac copy before destructive teardown; project spending stays outside demo compute. The collector supports explicit local archival; [operator lifecycle](infra/demo/SITE_LIFECYCLE.md) documents verified copy and retained-copy maintenance. Source/tests and the acceptance index distinguish implementation from deployed proof.
-
-The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines process/IPC/state boundaries. [Web validation](web_demo/README.md) and [operator checks](infra/demo/README.md) document runnable schema checks and read-only preflight; use `python infra/demo/scripts/check.py` from the repository root after installing its locked environment. The [W1 private terminal](infra/demo/W1.md) and participant services live in `web_demo/cmd/` with separate gateway, controller, broker, collector, pipeline and reconciler owners. Run `go test -race ./...`, `go vet ./...` and `go build -trimpath ./cmd/...` from `web_demo/` with its pinned Go version. [Identity](web_demo/IDENTITY.md), [broker/accounting](web_demo/BROKER.md) and [Terraform modules](infra/demo/terraform/README.md) document their checks; consult the [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) for measured environment evidence. Implemented components and mock-provider tests do not establish public or cloud readiness.
+Run `python infra/demo/scripts/check.py` from the root after installing the locked environment. From `web_demo/`, use the pinned Go version for `go test -race ./...`, `go vet ./...`, and `go build -trimpath ./cmd/...`.
 
 The standalone static [FEAM documentation site](demo_site/README.md) provides
 the human overview and model-readable [agent context](demo_site/docs/agent-context.md).
@@ -48,7 +44,7 @@ Before finishing Rust changes, run the narrowest useful checks, then broaden as 
 
 Use `cargo test -p mesh_core` or `cargo test -p mesh_cli` for focused iteration.
 
-Validate every affected surface using the shared peer-access skill. Add concrete commands to guidance and CI when each component is introduced, before its phase is complete; do not wait for P8 or invent commands for absent components.
+Validate every affected surface using the shared peer-access skill. Add concrete commands to guidance and CI when each component is introduced, before declaring its integration complete.
 
 | Surface | Required evidence |
 | --- | --- |

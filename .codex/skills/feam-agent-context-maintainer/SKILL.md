@@ -17,7 +17,7 @@ Read only the high-signal files needed for the drift being investigated:
 - `feather-mesh/Cargo.toml`
 - [CI workflows](../../../.github/workflows), including Rust and agent-context checks
 - Changed files relevant to the current task
-- For peer data access, [requirements](../../../docs/data_access.md) and [feam-peer-data-access](../feam-peer-data-access/SKILL.md). Read the existing [contract](../../../docs/data_access_contract.md) for settled decisions. Confirmed requirements and the contract govern; source/tests describe observed behavior. Explicit user instructions take precedence. Older plans are historical for this feature.
+- For peer data access, read the [confirmed requirements in the peer contract](../../../docs/data_access_contract.md#confirmed-requirements) and [feam-peer-data-access](../feam-peer-data-access/SKILL.md). The contract owns settled decisions. Source and tests describe observed behavior. Explicit user instructions take precedence.
 
 Do not load long project artifacts, PDFs, or generated outputs unless the task specifically targets them.
 
@@ -49,7 +49,7 @@ From the Cargo workspace use `../.codex/skills/feam-agent-context-maintainer/scr
 
 The checker checks local inline Markdown link targets, required routing links, skill YAML/name/body structure, Cargo members, current CLI source anchors, ownership/affected-surface table rows, and the three mandatory Rust commands. Table keys are structural IDs; prose may change freely. Keep those checks/tests aligned when the documented structure changes. The context checker is structural tooling; installed SDK/runtime evidence is recorded separately.
 
-A pass reports **structural checks only**. It does not interpret contradictory prose, prove feature readiness, or run runtime tests. Review [references/semantic-review.md](references/semantic-review.md) separately; regressions deliberately show that contradictory appended prose can pass structural checks.
+A pass reports **structural checks only**. It does not interpret contradictory prose, prove feature readiness, or run runtime tests. Apply the [semantic checks](#semantic-checks) separately; regressions deliberately show that contradictory appended prose can pass structural checks.
 
 ## Skill Discovery
 
@@ -71,4 +71,10 @@ After updating context, verify that a future agent could answer:
 - Which supported native-inspector feature configurations ran, and did missing inspectors fail publication?
 - Which checks were unavailable or skipped, and which separate-user/multi-node HPC requirements remain pending?
 
-Use the semantic checklist in addition to structural checks. Neither Rust-only success nor static STAC output establishes missing adapter behavior.
+Use the checks below alongside structural validation. Neither Rust-only success nor static STAC output establishes missing adapter behavior.
+
+## Semantic checks
+
+- Read the governing peer contract and trace a source-level example. One shared resolver handles explicit project roots, manifest registration, fixed assets and available peer links. Reject a recursive Parquet glob, direct access to an unregistered raster, or cached physical access after a peer link vanishes. Use a negative test for each affected case.
+- Check staging aliases, overlaps and existing output/receipt preservation in disposable directories. Verify subprocess protocols, native readers, HTTP pagination, shared-node socket permissions and real facility evidence at the surface changed.
+- Read the words in ownership and validation tables. A structural pass can still accept an appended claim that the old prototype or SQLite is the peer authority. A reworded correct statement may also pass. The regression suite tests these limits and rejects missing required routes and table rows.

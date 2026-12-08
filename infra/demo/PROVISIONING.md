@@ -1,4 +1,4 @@
-# Private participant services
+# Provision Ubuntu participant services
 
 The executable operator start/stop, archive verification, budget closure and
 next-run rotation recipe is [SITE_LIFECYCLE.md](SITE_LIFECYCLE.md).
@@ -10,14 +10,11 @@ services, initializing databases or enabling boot startup. The existing W1
 playbook still selects its original private operator service. Neither entrypoint
 creates a public route or authorizes live inference.
 
-This recipe has local configuration, template, syntax and lint evidence. It has
-not yet established Ubuntu service identities, reboot ordering, repeat converge
-or fresh-VM acceptance. Those require the actual target checks below. Consult
-the [workplan](../../docs/ubuntu_web_dev_demo_workplan.md) for remaining gates.
+Use the [acceptance index](../../docs/ubuntu_web_dev_demo_acceptance.md) for dated Ubuntu results and open gates. This guide covers provisioning. Routine start, stop, and verified archival use the site lifecycle above.
 
 ## Reviewed prerequisites and inputs
 
-Use the dedicated deployment login and verified SSH host key from [W1](W1.md).
+Use the dedicated deployment login and verified SSH host key from the [deployment access procedure](README.md#unattended-ubuntu-deployment-access).
 Provision the seven fixed service identities and reviewed storage pool first.
 `operations`, `traces` and `datasets` must be mounted at
 `/home/feam-service-data/` with their recorded filesystem UUIDs. The services
@@ -46,9 +43,9 @@ The actual host must already provide Python 3.12 with venv support; missing
 dependencies fail rather than changing its package installation implicitly.
 The 2026-09-25 actual Ubuntu attempt failed on missing `ensurepip` and activated
 no current links; preserve its incomplete version directory for scoped
-reconciliation. See the [checkpoint](../../docs/evaluations/web-demo/wrap-up-checkpoint.md)
+reconciliation. See the [checkpoint](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/wrap-up-checkpoint.md)
 and [PIPELINE.md](../../web_demo/PIPELINE.md) for the remaining checks.
-The [U.01 Ubuntu record](../../docs/evaluations/web-demo/u01-ubuntu-prerequisites.json)
+The [U.01 Ubuntu record](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/u01-ubuntu-prerequisites.json)
 documents the scoped `python3.12-venv` package repair, retained failed attempt,
 successful locked installation and native reader imports. The installer also
 supports `--reconcile-missing-ensurepip` only for an exact, receipt-free partial

@@ -24,7 +24,7 @@ class ContextCheckerTests(unittest.TestCase):
             shutil.copytree(ROOT / name, self.root / name,
                             ignore=shutil.ignore_patterns("target", "__pycache__", ".DS_Store"))
         # Copy required root files; project directories, including docs/, were copied above.
-        for name in ("AGENTS.md", "map.md"):
+        for name in ("AGENTS.md", "README.md"):
             shutil.copy2(ROOT / name, self.root / name)
         (self.root / ".agents").mkdir()
         (self.root / ".agents/skills").symlink_to("../.codex/skills", target_is_directory=True)
@@ -64,12 +64,12 @@ class ContextCheckerTests(unittest.TestCase):
         self.run_check(arguments=("--rot", self.root), expected=2)
 
     def test_missing_requirement_target(self):
-        (self.root / "docs/data_access.md").unlink()
+        (self.root / "docs/data_access_contract.md").unlink()
         self.assertIn("broken local link", self.run_check(expected=1).stderr)
 
     def test_requirement_filename_without_routing_link_is_insufficient(self):
         self.agents.write_text(self.agents.read_text().replace(
-            "[requirements](docs/data_access.md)", "`docs/data_access.md`"))
+            "[peer contract](docs/data_access_contract.md)", "`docs/data_access_contract.md`"))
         self.assertIn("missing routing link", self.run_check(expected=1).stderr)
 
     def test_missing_skill_and_broken_resource(self):

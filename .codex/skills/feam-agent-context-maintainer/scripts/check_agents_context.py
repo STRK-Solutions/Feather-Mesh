@@ -25,8 +25,8 @@ SKILLS = (
     "feam-peer-data-access",
 )
 ROUTES = (
-    "docs/data_access.md",
-    "feather-mesh/.agents/feather_mesh_workplan.md",
+    "docs/data_access_contract.md",
+    "docs/ubuntu_web_dev_demo_contract.md",
     "feather-mesh/mesh_core/Cargo.toml",
     "feather-mesh/mesh_cli/Cargo.toml",
     "feather-mesh/README.md",
@@ -128,7 +128,7 @@ def check(root):
             f"missing discovery link to canonical skill: {discovered_path}",
         )
 
-    for route in ("docs/data_access.md", "feather-mesh/.agents/feather_mesh_workplan.md"):
+    for route in ("docs/data_access_contract.md", "docs/ubuntu_web_dev_demo_contract.md"):
         path = root / route
         check_links(root, path, read(path))
 

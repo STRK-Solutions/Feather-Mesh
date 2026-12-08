@@ -44,24 +44,19 @@ separate:
 
 ## Start here
 
-- [Repository orientation map](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/map.md)
-  explains terminology, architecture, and how to navigate the code.
+- [Repository guide](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/README.md) explains the provider-to-consumer workflow and routes readers to the right guide.
 - [Workspace README](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/feather-mesh/README.md)
   covers installation and CLI examples.
 - [Peer data-access contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/data_access_contract.md)
   defines publication, manifests, resolution, and staging.
 - [Agent context](agent-context.md) gives AI coding assistants a concise routing
   guide and the project's important behavioral boundaries.
-- [Web demo design](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_design.md)
-  and [web demo workplan](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_workplan.md)
-  describe the Ubuntu browser demo. The
-  [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md)
-  documents its deployment and the checks performed there.
+- Follow the [Ottawa browser walkthrough](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/web_demo/README.md#ottawa-climate-walkthrough) to query a climate dataset and check the staged copy. The [web contract](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_contract.md) describes the deployment, and the [acceptance record](https://github.com/STRK-Solutions/Feather-Mesh/blob/main/docs/ubuntu_web_dev_demo_acceptance.md) documents the checks and remaining gates.
 
 ## Current interfaces
 
 The Rust workspace provides the `feam` CLI, shared `mesh_core` services, an
 optional terminal UI, and an optional bounded assistant harness. A supported
-Python SDK and a derived, loopback-only STAC adapter are also available. These
+Python SDK and a derived STAC adapter with a private Unix socket or IPv4 loopback listener are also available. These
 interfaces use shared core rules where applicable; they do not make separate
 catalog authorities.

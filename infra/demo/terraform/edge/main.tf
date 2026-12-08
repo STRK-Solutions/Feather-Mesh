@@ -66,7 +66,7 @@ variable "activation_receipt_sha256" {
 variable "manage_https_redirect" {
   type        = bool
   default     = false
-  description = "Opt in only after inspecting the zone's Single Redirect phase; see W8.md. Remains enabled when routing is disabled."
+  description = "Opt in only after inspecting the zone's Single Redirect phase; see infra/demo/BROWSER_ACCESS.md. Remains enabled when routing is disabled."
 }
 variable "redirect_ownership_receipt_sha256" {
   type        = string

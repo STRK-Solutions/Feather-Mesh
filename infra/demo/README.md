@@ -1,17 +1,14 @@
-# Demo operator baseline
+# Ubuntu demo operator guide
 
-W0 introduces read-only preflight, sanitized examples, validation and a bounded
-disposable-VM probe. W1 adds scoped account/storage/rootless-runtime roles, a
-terminal image and the private operator proxy; see the [W1 runbook](W1.md).
-The [participant service recipe](W7.md), [operator vault](OPERATOR.md),
-[lifecycle recovery](../../web_demo/RECOVERY.md), and [Terraform modules](terraform/README.md)
-provide the later deployment components. Their local checks do not establish
-Ubuntu, edge, or cloud acceptance. See [contract](../../docs/ubuntu_web_dev_demo_contract.md),
-[toolchain](toolchain.md) and [acceptance](../../docs/ubuntu_web_dev_demo_acceptance.md).
+Use this guide on the operator Mac for private inventory, read-only preflight, and isolated terminal diagnostics. Follow [participant service provisioning](PROVISIONING.md) for installation, [site lifecycle](SITE_LIFECYCLE.md) for start, stop and archive handling, [browser access](BROWSER_ACCESS.md) for public routing, or [workspace recovery](../../web_demo/RECOVERY.md) for an uncertain participant job. [Dated deployment evidence and open gates](../../docs/ubuntu_web_dev_demo_acceptance.md)
+
+## Toolchain
+
+The [toolchain lock](toolchain.json), [Python requirements](requirements-dev.lock), [Go module](../../web_demo/go.mod) and Terraform provider lockfiles record the versions. Use the repository's Go toolchain, isolated Python 3.13 environment and Ansible controller on the Mac. The native image and Rust build run on Linux with their pinned architecture, libraries and Cargo lock. Install the matching Playwright Chromium in the operator test environment. The offline Ubuntu 24.04 VM has pinned QEMU packages and a verified cloud image. [Developer checks and environment setup](../../web_demo/README.md#developer-validation)
 
 ## Local checks
 
-Run from the repository root after the [development install](../../web_demo/README.md):
+Run from the repository root after the [development install](../../web_demo/README.md#developer-validation):
 
 ```bash
 python infra/demo/scripts/check.py
@@ -26,8 +23,7 @@ No inventory connection or VM mutation is performed by this check command.
 Copy [example.yml](ansible/inventories/example.yml) into an operator-private
 inventory and replace the reserved placeholder host/user. Verify the SSH host
 key independently; strict host checking stays enabled. Do not use a real
-inventory in public CI. Preserve the private roster's four admins/five users
-and existing consent; it is not a broadly matching public allowlist.
+inventory in public CI. Use the operator’s current approved roster, consent records and exact dataset grants.
 
 ```bash
 export ANSIBLE_HOME=/tmp/feam-web-w0-ansible
@@ -47,7 +43,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes operator@ubuntu.example.invali
 No packages/accounts/mounts/services are changed. Expected missing resources
 and permission-denied probes must be reviewed, not converted to empty results.
 W0 preceded delegated sudo access, so the owner supplied these exact read-only
-commands' output; the [reviewed evidence](../../docs/evaluations/web-demo/w0-privileged-preflight.json)
+commands' output; the [reviewed evidence](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-privileged-preflight.json)
 closes that gate. The deployment account now supports noninteractive sudo.
 Use the same probes with `sudo -n` through that account when a fresh inventory
 is needed before later provisioning; keep raw workload details private:
@@ -72,7 +68,7 @@ are authorized by example placeholders alone.
 Verified on 2026-09-25 after owner setup: the dedicated `feam-deploy` account
 authenticates with the operator Mac's `~/.ssh/feam_ubuntu_deploy` key, and
 `sudo -n id -u` returns `0` without prompting. See the
-[access record](../../docs/ubuntu_web_dev_demo_workplan.md#ubuntu-deployment-access-verified-2026-09-25).
+[access record](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md#ubuntu-deployment-access-verified-2026-09-25).
 The account has full host-root capability, not a command-restricted helper.
 Use it only for authorized work within the reviewed FEAM scope. Reboot timing,
 public exposure, invitations, purchases and live inference retain their own gates.
@@ -159,7 +155,7 @@ The script refuses non-VM/non-Ubuntu/non-x86-64/non-systemd targets, creates one
 64 MiB temporary ext4 loop filesystem, verifies UUID/remount persistence and a
 transient constrained systemd unit, then unmounts/removes its own scope. It does
 not install dependencies or reconfigure namespaces. W0 execution passed on the
-actual QEMU guest; [artifact provenance](../../docs/evaluations/web-demo/w0-linux-artifacts.json)
+actual QEMU guest; [artifact provenance](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-linux-artifacts.json)
 records the image/package/probe hashes. Reboot and rootless enforcement tests
 are W1/W7, not implied by this probe.
 
@@ -193,21 +189,30 @@ also supplies [linux_checks.py](scripts/linux_checks.py) to bootstrap locked
 Python checks inside that scope when host `ensurepip` is absent; it verifies a
 pinned pip wheel and does not alter system Python.
 
-## Inputs
+## Private terminal diagnostics
 
-| Input | Current state / next gate |
-| --- | --- |
-| I1 | W0 preflight and W1 owner-run scoped bootstrap passed. Actual runner enforcement, browser manual/fake flows, persistent storage, lingering and unchanged converge are verified. Dedicated deployment SSH and noninteractive sudo passed on 2026-09-25; authorized Ubuntu work no longer needs manual sudo handoffs. Private inventory/evidence retained locally. Shared-host reboot still requires an approved window. |
-| I2 | Selected account/zone and Cloudflare MFA verified through the existing connection. Edge Terraform, connector recipe and probes pass local checks; actual route/HTTPS/Access/Tunnel and runtime/automation authentication remain pending. |
-| I3 | Encrypted operator vault and durable US$100 project budget exist on the Mac. Owner confirmed zero prior charges; no finite run allocation issued. Independent collector archive acceptance remains pending. |
-| I4 | Selected route fixed; model key, current prices and finite live budget pending W8. No live inference now. |
-| I5 | Bounded NYC3 proposal was approved, then DigitalOcean was shelved by the owner. No compute resources created; do not resume allocation implicitly. |
-| I6 | Retention 30 days; Saif is sole reviewer and Phase 2 owner; private support contact supplied. Private ENAM R2 bucket and policy exist. S3 credentials received locally; Ubuntu transfer, token scope and collector readback remain pending. |
-| I7 | Exact ECCC/AAFC acquisition approved and complete; local readers pass and pinned sources are staged on Ubuntu. Exact Ubuntu release promotion and mounted-reader proof remain pending. |
+The private W1 smoke environment is retained for diagnostic use. It has two 2-GiB ext4 slots, a 20-GiB runner volume and a bounded 1-MiB/64-inode socket tmpfs. Only the disposable VM uses a smaller 4-GiB runner. The slot inventory records the backing inode, device and filesystem UUID. A matching path alone is insufficient. Inspect the rootless user service, live linger registration and socket ACLs. The gateway can reach its frontend socket, and only the controller receives the dedicated runner’s Docker socket. Container UID 1000 maps to host 200999 in the reviewed range. The container has no network, a read-only root, dropped capabilities, noexec workspace and bounded CPU, memory and PIDs.
 
-The example `settings.json` deliberately marks deployment inputs pending because a
-partial decision is not a completed readiness gate. Keep current private
-records outside disposable compute. Never commit real inventories, secrets,
-Terraform state/plans, raw traces, roster or private preflight JSON. The existing
-`.local/demo-deployment/` ignore rule holds temporary private session evidence;
-it is not a substitute for encrypted recoverable operator storage.
+For an authorized private installation, use the reviewed inventory, verified `feam_parent_uuid`, dedicated operator UID and pinned artifact values. The [host playbook](ansible/host.yml) provisions the reviewed scope. The [W1 deployment playbook](ansible/deploy-w1.yml) initializes a new empty slice and preserves occupied slots for reconciliation. The [bundle builder](scripts/build_w1_bundle.py) and [operator bootstrap](scripts/owner_bootstrap_w1.sh) take a reviewed bundle and expected SHA-256. The original recipe contains exact image build, repeated converge and reset procedures. [September private bootstrap commands and limits](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/infra/demo/W1.md) · [Pinned artifacts](../../docs/evaluations/web-demo/w1-artifacts.json)
+
+From the repository root, run the locked validation interpreter:
+
+```bash
+python -m unittest discover -s infra/demo/tests/w1 -p 'test_*.py' -v
+```
+
+Forward the registered frontend socket from the Mac and leave the SSH process running.
+
+```bash
+ssh -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -N \
+  -L 127.0.0.1:18771:/run/feam-w1-proxy/http.sock OPERATOR@PRIVATE_HOST
+```
+
+From the repository root in a second Mac shell, run the browser check.
+
+```bash
+python infra/demo/tests/w1/browser_smoke.py \
+  --credential-file PRIVATE_CREDENTIAL_FILE --output PRIVATE_BROWSER_RESULT
+```
+
+The private proxy accepts the exact local origin, username `operator` and the generated private credential. Inside the constrained image, run `python /opt/feam/image_smoke.py` for the native table, known raster window and project symlink. Test-only temporary executables require their own executable tmpfs. Keep the runtime workspace noexec. Use [socket-probe checks](tests/w1/socket_probe.py), the [container limits probe](tests/w1/container_probe.py), and the [disposable guest mount-fault regression](tests/w1/mount_faults.py) only in their intended environments. For ordinary participant lifecycle, use the [site runbook](SITE_LIFECYCLE.md).

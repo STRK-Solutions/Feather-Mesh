@@ -1,79 +1,28 @@
-<p align="center">
-    <img src="./imgs/logo.png" width="400">
-</p>
+<p align="center"><img src="./imgs/logo.png" width="400" alt="Feather Mesh"></p>
 
 # Feather Mesh
 
-This STRK-Solutions repository contains the capstone work for Feather Mesh, an HPC-oriented data catalog / data mesh project. The repo includes the Rust workspace for the Feather Mesh implementation, supporting diagrams, and project documentation.
+Feather Mesh helps research teams on a shared filesystem publish, discover and reuse versioned datasets. A climate team can publish a table in its own storage. A researcher in another project can query its registered version with Polars and give a colleague the reference, version and digest needed to check the result.
 
-**Deploying on HPC?** The v0.2.0 quickstart gives the signed Linux amd64 image, its checksum and public key, a runnable scientific smoke test, and the upgrade and rollback procedure. [Signed image quickstart](docs/releases/v0.2.0.md)
+## How a dataset reaches a researcher
 
-New to the project? Start with [`map.md`](map.md). It explains the architecture,
-important terminology, document authority, and useful code entry points. The map
-is a personal orientation guide, not an implementation contract.
+1. The provider registers a product, version, scientific metadata and exact asset inventory. Feather Mesh validates it and commits the provider's `serving/manifest.json`.
+2. The consumer configures a peer route to that serving directory. The catalog shows published versions visible through that route. Storage permissions and current peer availability govern each new read.
+3. The CLI, TUI, Python SDK and STAC interface use the same Rust rules. A notebook can scan registered Parquet files or read a GeoTIFF window directly. Staging copies an explicit version into the researcher's workspace and records a receipt. A workflow lock and run receipt can bind scientific outputs to verified inputs.
+4. The legacy SQLite registry supports older standalone commands. It has its own records. Peer discovery takes its authoritative inventory from each provider's manifest.
 
-For agent-specific repository guidance, use [`AGENTS.md`](/AGENTS.md). Keep that file concise and focused on durable project context, crate boundaries, and validation rules.
+## Choose a starting point
 
-For peer data access, start with the [requirements](docs/data_access.md), the settled
-[contract](docs/data_access_contract.md), and the
-[HPC acceptance checklist](docs/data_access_hpc_checklist.md). Source and tests
-establish implemented behavior; target-HPC acceptance remains separate.
+| Task | Guide |
+| --- | --- |
+| Preview or build the static documentation site | [Documentation site guide](demo_site/README.md) |
+| Present Feather Mesh in a browser | [Ottawa climate walkthrough](web_demo/README.md#ottawa-climate-walkthrough) and [dated demo results](docs/ubuntu_web_dev_demo_acceptance.md) |
+| Build the CLI or try the TUI | [Rust workspace and commands](feather-mesh/README.md) |
+| Use a dataset in a notebook or batch job | [Python SDK and reader examples](feather-mesh/python_sdk/README.md) |
+| Understand publication, permissions, versions, and staging | [Peer data-access contract](docs/data_access_contract.md) |
+| Download the signed HPC image | [v0.2.0 quickstart and qualification](docs/releases/v0.2.0.md) |
+| Install on a cluster or qualify a site | [Apptainer installation and updates](infra/hpc/README.md) and [facility pilot](infra/hpc/PILOT.md) |
+| Operate the Ubuntu browser demo | [Operator guide](infra/demo/README.md) and [web service contract](docs/ubuntu_web_dev_demo_contract.md) |
+| Contribute to Feather Mesh | [Component ownership and validation](AGENTS.md) |
 
-The [FEAM documentation site](demo_site/README.md) contains a concise product
-overview and agent guidance. CI builds it as a downloadable artifact.
-
-## Repository Overview
-
-### `feather-mesh/`
-
-Contains the Rust workspace for Feather Mesh, the HPC-native middleware layer for publishing, discovering, and consuming reusable data products. This area holds the main systems-oriented implementation work.
-
-Key parts of this directory include:
-
-- `mesh_core/` for the shared Rust library and core domain logic
-- `mesh_cli/` for the command-line interface built on top of the core library
-- `mesh_tui/` for the optional interactive terminal application
-- `mesh_agent/` for the optional bounded, provider-neutral assistant harness
-- `python_sdk/` for the supported Python adapter used by notebook and batch jobs
-
-See [`feather-mesh/README.md`](/feather-mesh/README.md) for workspace layout, crate boundary notes, build guidance, and the `cargo test` command.
-
-### `imgs/`
-
-Holds image assets used by the documentation and project branding, including the Feather Mesh logo files referenced by README content.
-
-### `.github/`
-
-Contains CI for Rust, optional feature combinations, Python/Polars/Rasterio/STAC
-integration, terminal workflows, and structural agent-context checks.
-
-For sealed releases, workflow locks, the Snakemake example and provider recovery, see the [scientific HPC pilot](infra/hpc/PILOT.md).
-
-For HPC installation, follow the [Apptainer release and cluster update runbook](infra/hpc/README.md).
-It covers signed SIF publication to GHCR, compute-node validation, shared images, and rollback.
-
-### `.codex/skills/`
-
-Contains the repository's task-specific AI-SDLC guidance. These skills route
-Rust, CLI, peer-access, and context-maintenance work to the correct contracts,
-owners, tests, and validation commands.
-
-### `Feather_Mesh_PDD_Revised.pdf`
-
-The product definition document, outlining an in-depth overview of the Feather Mesh product.
-
-## Where To Go Next
-
-- If you want the Rust implementation, start in [`feather-mesh/README.md`](/feather-mesh/README.md).
-- If this is your first time in the project, follow [`map.md`](map.md).
-- If you are investigating peer manifests, direct reads, staging, Python, or
-  STAC, read the [peer data-access contract](docs/data_access_contract.md).
-- If you are investigating the TUI or hosted assistant, read the
-  [TUI and agent-harness design](docs/tui_agent_harness_design.md) and use the
-  validation scripts in [`feather-mesh/scripts/`](feather-mesh/scripts/).
-- For the design of the Ubuntu browser demo, see [Ubuntu web demo environment](docs/ubuntu_web_dev_demo_design.md).
-- To implement that demo, follow the [agent-ready development workplan](docs/ubuntu_web_dev_demo_workplan.md), with checkable tasks, Mac versus Ubuntu responsibilities, and separate deployment/acceptance gates.
-- For demo operations, see the [web contracts and validation](web_demo/README.md), [operator preflight tools](infra/demo/README.md), and [Ubuntu deployment and acceptance record](docs/ubuntu_web_dev_demo_acceptance.md).
-- To preview or build the static documentation site locally, follow the [site README](demo_site/README.md).
-- If you want architecture context, browse `Feather_Mesh_PDD_Revised.pdf`,
-  [`map.md`](map.md), and [`feather-mesh/README.md`](/feather-mesh/README.md).
+The [capstone product definition](Feather_Mesh_PDD_Revised.pdf) records the original product framing.

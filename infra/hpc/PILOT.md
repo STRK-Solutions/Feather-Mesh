@@ -74,4 +74,18 @@ For the first checkpoint omit `--previous`. Use an operator-owned 0700 quarantin
 
 Restore the IAM/group policy and project route configuration through the facility's own administration system, export its effective grants again, and run `verify`. Restore private workflow receipt stores separately with their own ACLs. Rebuild the advisory cache with `feam --project "$consumer" refresh`. Check the allowed and denied identities again before pointing consumer routes to restored storage. Record recovery time, recovery point, rollback result and operator sign-off.
 
-Set `FEAM_AUDIT=syslog` for optional local authpriv events for managed resolves, sealed promotions, staging and committed withdrawals. The site controls forwarding, access and retention. Events include operation, outcome, effective UID and the digest/request ID when available. Raw filesystem reads and external grant changes require facility instrumentation. The acceptance record tracks the six target-site checks. [HPC acceptance checklist](../../docs/data_access_hpc_checklist.md)
+Set `FEAM_AUDIT=syslog` for optional local authpriv events for managed resolves, sealed promotions, staging and committed withdrawals. The site controls forwarding, access and retention. Events include operation, outcome, effective UID and the digest/request ID when available. Raw filesystem reads and external grant changes require facility instrumentation. The acceptance record tracks the six target-site checks. [HPC acceptance checklist](#facility-acceptance-checklist)
+
+## Facility acceptance checklist
+
+| Check | Required evidence | Status |
+| --- | --- | --- |
+| Separate identities | Producer publishes; allowed consumer resolves/reads and denied consumer fails for the configured peer route. Record uid/group and ACL/mount policy. | Pending: target identities unavailable locally |
+| Manifest atomicity | Concurrent provider publishes and readers repeatedly refresh/resolve on the target mount. Preserve complete old/new JSON records only; record filesystem/lock behavior. | Pending: target filesystem unavailable locally |
+| Multi-node cache | Two allocated nodes refresh/read the same project; show cache paths are host/process-local and no SQLite WAL cache is shared. | Pending: multi-node allocation unavailable locally |
+| Lifecycle | Remove/retarget a peer link and withdraw a version while discovery and STAC pagination run. New access must fail; already-open library handles are documented as non-revocable. | Pending: target filesystem unavailable locally |
+| Read performance | Record Rasterio window size/block layout/CRS/nodata and Polars fixed-shard query timing/memory allocation for representative data. | Pending: representative HPC data unavailable locally |
+| Staging recovery | Exercise source/output aliases, overlap, failed overwrite, and receipt-write failure on disposable target-mount fixtures; verify prior destinations/provider bytes. | Pending: target filesystem unavailable locally |
+
+
+Record the pinned image digest, node and job IDs, mount type, ACL model, operator and date for each result. Local macOS, Linux CI, signed publication and the image canary each have their own evidence. A site steward supplies the observations above. [Signed release and qualification results](../../docs/releases/v0.2.0.md)
