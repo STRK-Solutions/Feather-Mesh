@@ -1,4 +1,4 @@
-# Private participant services
+# Provision Ubuntu participant services
 
 The executable operator start/stop, archive verification, budget closure and
 next-run rotation recipe is [SITE_LIFECYCLE.md](SITE_LIFECYCLE.md).
@@ -10,14 +10,11 @@ services, initializing databases or enabling boot startup. The existing W1
 playbook still selects its original private operator service. Neither entrypoint
 creates a public route or authorizes live inference.
 
-This recipe has local configuration, template, syntax and lint evidence. It has
-not yet established Ubuntu service identities, reboot ordering, repeat converge
-or fresh-VM acceptance. Those require the actual target checks below. Consult
-the [workplan](../../docs/ubuntu_web_dev_demo_workplan.md) for remaining gates.
+Use the [acceptance index](../../docs/ubuntu_web_dev_demo_acceptance.md) for dated Ubuntu results and open gates. This guide covers provisioning. Routine start, stop, and verified archival use the site lifecycle above.
 
 ## Reviewed prerequisites and inputs
 
-Use the dedicated deployment login and verified SSH host key from [W1](W1.md).
+Use the dedicated deployment login and verified SSH host key from the [deployment access procedure](README.md#unattended-ubuntu-deployment-access).
 Provision the seven fixed service identities and reviewed storage pool first.
 `operations`, `traces` and `datasets` must be mounted at
 `/home/feam-service-data/` with their recorded filesystem UUIDs. The services

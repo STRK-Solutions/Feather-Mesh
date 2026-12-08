@@ -248,14 +248,8 @@ python3 -m unittest discover -s infra/demo/tests/w1 -p test_hosted_image.py -v
 bash -n infra/demo/images/terminal/entrypoint.sh infra/demo/images/terminal/launcher.sh infra/demo/scripts/native_web_build.sh
 ```
 
-## Remaining deployment gates
+## Dashboard and deployment evidence
 
-This is local synthetic evidence. Production controller hooks, mounted socket
-UID/ACLs, certificate rotation, the built image's actual Ubuntu isolation
-and restarts, operator lifecycle integration and archive durability need their
-named W3/W5/W6/W7 checks. Run and per-account usage are exposed by the broker;
-dashboard rendering still needs integration.
-The optional `EventRecorder` stops admission on capture failure and withholds
-completion if final capture fails; the collector integration is separately
-implemented in W6. W8 alone authorizes a finite live-provider test after current
-route, price, privacy, project allocation and owner budget/key inputs are ready.
+The admin dashboard reads aggregate broker status over private IPC and displays allocation, settled and reserved spend, unknown charges, active and queued requests, and recording state. Per-account accounting remains in the broker. The optional event recorder stops admission when capture fails and withholds completion on a final capture failure. [Dashboard template](internal/gateway/templates/home.html) · [Status validation](internal/gateway/brokerstatus_test.go)
+
+The September 25 Ubuntu live smoke settled eleven requests for US$0.003119 and correlated usage with captured broker request IDs. October 3 recovery ran two settled model requests after a fresh start. The complete fresh admin walkthrough, ten-user capacity and unattended recovery still need their own evidence. Live use requires the current approved route, budget, key and capture policy. [September live smoke](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/u06-live-functional-smoke.json) · [October allocation and recovery](../docs/evaluations/web-demo/allocation-90d-recovery-20261003.json) · [Open delivery gates](../docs/ubuntu_web_dev_demo_acceptance.md#open-and-deferred-delivery-gates)

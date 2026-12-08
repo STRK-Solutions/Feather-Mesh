@@ -1,17 +1,17 @@
 # Peer data-access contract
 
-Contract version: **1**. This document is the settled contract for the peer
-data-access implementation. It implements the confirmed requirements in
-[`data_access.md`](data_access.md); older SQLite-only plans do not define
-this interface.
+Contract version **1**. Peer access serves researchers using local notebooks and HPC jobs on shared filesystems.
+
+## Confirmed requirements
+
+- A provider explicitly registers each product and version with reuse metadata and a fixed inventory below its serving directory. Validation and atomic publication expose one authoritative manifest record. A newly copied file alone is invisible to discovery.
+- A client anchors every peer operation to its project, follows its configured serving-directory route, and validates the expected namespace. Filesystem permissions and currently available routes govern new reads. A missing route cannot fall back to an earlier physical path.
+- Researchers can read a pinned Parquet inventory through Polars or find a registered raster through STAC and read a window with Rasterio. Direct reads preserve provider ownership. Staging creates an explicit private copy and provenance receipt.
+- CLI, TUI, Python and HTTP share the Rust resolver and publication rules. The SDK returns native readers and structured errors. The facility pilot supplies the independent identity, filesystem and multi-node checks. [Facility acceptance checklist](../infra/hpc/PILOT.md#facility-acceptance-checklist)
 
 ## Scope and compatibility
 
-`feam` remains the public executable name (the Cargo binary remains
-`mesh_cli`). The existing SQLite commands remain available only with an
-explicit `--registry PATH`. They neither publish into nor discover from peer
-manifests. Every peer operation requires `--project ROOT`; it never defaults to
-the current directory or creates `registry.db`.
+The public executable is `feam` and the Cargo binary is `mesh_cli`. Legacy SQLite commands use the path passed to `--registry`, or `registry.db` in the current directory when that option is omitted. All peer commands require `--project ROOT`. This selects the provider-manifest workflow and conflicts with `--registry`. The TUI always requires a project.
 
 The peer JSON protocol is `feam.peer.v1`. In `--format json` peer mode stdout
 contains exactly one JSON value. Failures write one JSON object to stderr:
@@ -148,8 +148,7 @@ Strict resolution (`--verify-integrity`) returns exit 5 when any selected asset 
 
 ## Errors and exits
 
-Core errors have stable machine kinds. The CLI maps them without leaking this
-mapping into `mesh_core`: validation/metadata/format errors → 3; missing product,
+The peer error type supplies stable machine kinds and exit codes. The CLI formats the error and returns that code: validation/metadata/format errors → 3; missing product,
 version, or registered inventory → 4; peer route, lifecycle, permission, and
 destination-policy errors → 5; I/O, lock timeout, malformed remote manifest,
 and projection failures → 1. Clap argument errors remain 2. New kinds include
@@ -187,13 +186,12 @@ view.
 This is an intentional CLI break from the earlier authenticated prototype.
 `--token-file` is removed and rejected as an unknown argument; clients must stop
 sending bearer credentials. Deployments needing access from another node require
-a site-controlled transport design. Each request reloads current project routes. [Shared-node notebook example](data_access_examples.md#notebook-raster-discovery-and-windowed-read)
+a site-controlled transport design. Each request reloads current project routes. [Shared-node notebook example](../feather-mesh/python_sdk/README.md#notebook-raster-discovery-and-windowed-read)
 
 ## Validation environment
 
 Rust builds use the pure-Rust `parquet 60.0.0` and `tiff 0.10.3` inspectors.
 Fixture generation/integration requires Python 3.11+, `pyarrow`, `rasterio`,
-`polars`, and `pystac-client`; see `mesh_core/tests/data/peer_access/README.md`
-and `python_sdk/README.md`. Target-HPC validation additionally requires the
+`polars`, and `pystac-client`. See the [fixture generation commands](../feather-mesh/README.md#peer-reader-fixtures) and [SDK verification](../feather-mesh/python_sdk/README.md#install-and-verify-the-sdk). Target-HPC validation additionally requires the
 actual shared filesystem, separate producer/consumer identities, and two nodes;
 local tests cannot prove that deployment evidence.

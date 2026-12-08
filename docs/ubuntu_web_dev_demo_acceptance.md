@@ -2,6 +2,8 @@
 
 September evidence links open the repository revision that contains the original records. Each entry describes the environment and date of its check.
 
+For the latest dataset results in this record, see [October Ubuntu grants](#ubuntu-climate-release-on-october-31-2026), [November local CALMS validation](#calms-local-validation-on-november-14-2026), and [open delivery gates](#open-and-deferred-delivery-gates). These dated observations establish the environments shown.
+
 **2026-10-03 cookie/reboot follow-up:** admin, portal and all seven workspace
 Access applications now use SameSite Lax. The requested Ubuntu reboot completed;
 five application services recovered and the on-demand connector was explicitly
@@ -58,8 +60,7 @@ admin grant/reset/revocation and fake-run evidence remain separate. The fake
 unknown cancellation remains unknown. Ten-user capacity, reboot, full recovery,
 new held-out benchmarking and cloud/R2 acceptance remain deferred or shelved.
 
-[Workplan](ubuntu_web_dev_demo_workplan.md) owns task status;
-[design](ubuntu_web_dev_demo_design.md) owns architectural requirements.
+See the [open delivery gates](#open-and-deferred-delivery-gates) for remaining acceptance work and the [web contract](ubuntu_web_dev_demo_contract.md#deployment-boundaries) for architecture.
 Earlier rows retain their original environment and scope; the final rows provide updated-release evidence.
 The [Stage-1 acceptance](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/tui_agent_stage1_acceptance.md) remains unchanged and
 does not establish browser, broker, Ubuntu, cloud or target-HPC acceptance.
@@ -71,9 +72,9 @@ does not establish browser, broker, Ubuntu, cloud or target-HPC acceptance.
 | UBUNTU | [W0 preflight/build](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-baseline.md#actual-ubuntu-preflight), [owner-run privileged evidence](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w0-privileged-preflight.json) | Read-only preflight and Ansible entrypoint (`changed=0`); native hosted FEAM release and 18 offline contract tests passed in isolated scope. Reviewed privileged inventory closes W0.06/W0.G with a dedicated provisioning scope. No demo runtime or capacity claim. |
 | MAC / LINUX | [W1 execution record](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w1-progress.md), [artifact pins](evaluations/web-demo/w1-artifacts.json) | Go race/vet/native build and offline checks pass. Disposable QEMU proof covers resource/socket limits, mount faults, eager allocation and repair, persistence/reset, lingering recovery and real browser manual/fake exchanges. Functional evidence only. |
 | UBUNTU | [W1 acceptance](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w1-ubuntu-acceptance.json), [browser](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w1-ubuntu-browser.json), [enforcement](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/w1-ubuntu-enforcement.json) | Owner-run scoped provisioning and full manual/fake walkthroughs pass. Actual Chromium terminal, resource limits, identity/socket denial, private persistence/reset and `changed=0` converge pass. Lingering requires no login; existing Docker and host policies are preserved. Public edge, live inference, capacity/cloud and shared-host reboot are later gates. |
-| MAC → UBUNTU | [Deployment access verification](ubuntu_web_dev_demo_workplan.md#ubuntu-deployment-access-verified-2026-09-25) | After owner setup, dedicated-key SSH returns `feam-deploy` and `sudo -n id -u` returns `0`, exit 0 without prompting. Authorized Ubuntu work can proceed without manual sudo handoffs. This proves administrative access only; no new Ansible converge, application, reboot or W2–W10 acceptance is claimed. |
-| EDGE | [Domain activation and hostname decision](ubuntu_web_dev_demo_workplan.md#domain-activation-and-hostname-switch-2026-09-25), [Zero Trust onboarding](ubuntu_web_dev_demo_workplan.md#zero-trust-onboarding-confirmation-2026-09-25) | Owner confirms `613202690.xyz` is Active in Cloudflare and Zero Trust onboarding is complete; public DNS through two resolvers returns the assigned nameservers. DNS routes, HTTPS, Tunnel, Access and application readiness remain unverified; W8 is not complete. |
-| MAC / Codex connection (historical prerequisite) | [Cloudflare connection record](ubuntu_web_dev_demo_workplan.md#cloudflare-connected-to-codex-2026-09-25) | Owner reports connection setup complete; the agent confirms Cloudflare tools are available in this session. At that prerequisite checkpoint no API request or mutation had been made; later account/R2 checks are below. Terraform/runtime authentication and W8 EDGE acceptance remain unverified. |
+| MAC → UBUNTU | [Deployment access verification](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md#ubuntu-deployment-access-verified-2026-09-25) | After owner setup, dedicated-key SSH returns `feam-deploy` and `sudo -n id -u` returns `0`, exit 0 without prompting. Authorized Ubuntu work can proceed without manual sudo handoffs. This proves administrative access only; no new Ansible converge, application, reboot or W2–W10 acceptance is claimed. |
+| EDGE | [Domain activation and hostname decision](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md#domain-activation-and-hostname-switch-2026-09-25), [Zero Trust onboarding](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md#zero-trust-onboarding-confirmation-2026-09-25) | Owner confirms `613202690.xyz` is Active in Cloudflare and Zero Trust onboarding is complete; public DNS through two resolvers returns the assigned nameservers. DNS routes, HTTPS, Tunnel, Access and application readiness remain unverified; W8 is not complete. |
+| MAC / Codex connection (historical prerequisite) | [Cloudflare connection record](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md#cloudflare-connected-to-codex-2026-09-25) | Owner reports connection setup complete; the agent confirms Cloudflare tools are available in this session. At that prerequisite checkpoint no API request or mutation had been made; later account/R2 checks are below. Terraform/runtime authentication and W8 EDGE acceptance remain unverified. |
 | CLOUD | Not run | No deployment, public exposure, paid resources or invitations. |
 
 Later work has these additional bounded results:
@@ -103,3 +104,22 @@ Publish only sanitized observations and hashes. Raw preflight output, host
 addresses, UUIDs, inventory, roster and credentials belong in the ignored
 operator directory or encrypted operator storage. Logs from synthetic local
 checks may be retained under this evidence directory after review.
+
+## Ubuntu climate release on October 31, 2026
+
+Four cumulative two-product jobs promoted eight Ottawa-area AAFC drought and soil-moisture rasters (236,795 bytes) to the `climate` release. All seven workspaces had the read-only grant and retained the original `demo-climate` grant. Release SHA-256 was `01820c04781a72b9d3dd22492b8e2dafbb033dcc685b38eee41ad80f879f00a5`. The source catalogue described 35 climate products (21 Agroclimate, 14 NASDI). Fourteen locally prepared jobs covered the remaining 27. Their interval-aware importer, approval, promotion and updated workspace grants required a subsequent Ubuntu run. Raw sources and conversion reports stayed private. [Release evidence](evaluations/web-demo/u08-aafc-climate-partial-release.json) · [Dated deployment record and remaining steps](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/evaluations/web-demo/u09-ubuntu-climate-deployment-status.md)
+
+## CALMS local validation on November 14, 2026
+
+A Mac run converted six pinned source ZIPs (30 members) to single-band EPSG:4326 GeoTIFFs. The six product families retained nodata, value domains, Ottawa-area bounds and distinct week-44 or 2006–2025 climatology intervals. The disposable local manifest, SDK integrity checks, known Rasterio windows and loopback STAC search passed. The production pipeline refused admission before fetching because free disk was below its 20 GiB floor. Three Ubuntu job templates still require a current parent digest, candidate approval, promotion and grants. [Scientific hashes and reader results](evaluations/web-demo/calms-week44-mac-real-source-readers.json) · [Dated local record](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/evaluations/web-demo/calms-week44-local-evidence.md)
+
+## Open and deferred delivery gates
+
+| Gate | Recorded outcome or evidence still needed |
+| --- | --- |
+| U.01–U.06 | Bounded Ubuntu setup, dataset grants, browser actions, capture and hosted requests have dated results above. One model proposal failed and required a fresh manual review. |
+| U.07 and U.G | Operator handoff and maintenance have receipts. October login recovery supplied owner confirmation. A fresh complete admin walkthrough remains open for the final functional gate. |
+| W2–W10 extended checks | Ten-user load, unattended boot recovery, clean host recreation, broader failure drills, a new held-out model benchmark and a full guided curriculum remain separate from the two-participant browser demonstration. |
+| Shelved | Cloud compute and R2 deployment/archival are outside the Ubuntu milestone. Research archives still require the verified private Mac copy. |
+
+The original workplan records scope decisions, dependencies, historical input approvals and the W0–W10 task IDs. The September takeover and the shelved cloud proposal preserve the original failed attempts and scope decisions. [Takeover record](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/ubuntu-functional-progress.md) · [Cloud and archive proposal](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/cloud-archive-proposal.md) · [Historical milestone ledger](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/ubuntu_web_dev_demo_workplan.md)

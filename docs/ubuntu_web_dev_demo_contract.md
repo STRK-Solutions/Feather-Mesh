@@ -1,26 +1,17 @@
-# Web demo W0 implementation contract
+# Ubuntu web demo architecture and interface contract
 
-Version: `feam.web.v1`, selected 2026-09-25. This defines W1–W7 interfaces;
-it does not claim that the services, databases or security controls exist.
-The [design](ubuntu_web_dev_demo_design.md) governs architecture and the
-[workplan](ubuntu_web_dev_demo_workplan.md) governs delivery/evidence.
-Machine-readable records live in [schemas](../web_demo/schemas/).
+The browser deployment runs the FEAM CLI/TUI and the installed Python SDK in a private participant workspace. A provider publishes an approved release. A separately authorized grant mounts its serving directory read-only for the owning participant. The Rust resolver enforces the same manifest and route rules as a native job. [Participant walkthrough](../web_demo/README.md#ottawa-climate-walkthrough) · [Peer contract](data_access_contract.md)
+
+## Deployment boundaries
+
+- Ubuntu hosts the participant services. Cloudflare Tunnel and Access route the portal, separate administrator interface and exact per-workspace hosts. The registrar is Spaceship and the selected zone is `613202690.xyz`. The operator retains the registrar invoice and actual renewal terms privately. The historical selection records no verified renewal amount. Each application validates its audience and the gateway checks local roles and workspace ownership. An administrator manages grants and accounts. Host administration uses a separate operator identity. [Identity](../web_demo/IDENTITY.md) · [Browser access](../infra/demo/BROWSER_ACCESS.md)
+- The controller launches a fixed rootless container on a registered slot. Per-workspace limits are 512 MiB, 0.5 CPU, 128 processes, 2 GiB writable storage and two terminal connections. The root is read-only, the container has no network, and shared data grants are read-only mounts. Idle stop retains files. Reset and deletion require explicit review. Ten simultaneous workspaces are a capacity target. [Provisioning](../infra/demo/PROVISIONING.md) · [Measured scope](ubuntu_web_dev_demo_acceptance.md)
+- In hosted mode the broker owns upstream credentials and checks signed allocations, per-request limits and scoped capabilities. The assistant receives policy-permitted text and bounded tool summaries. Mutations require local review. The operator holds the spending ledger outside demo compute. [Broker](../web_demo/BROKER.md)
+- The existing research cohort has recorded consent. The collector enforces the 30-day research retention policy, honors withdrawal, separates private identity mapping from events and restricts exports to the authorized reviewer. The private archive is verified locally and copied to the operator Mac before destructive teardown. The intended future use is reviewed training and evaluation material for a small model. Cloud VMs and R2 are shelved for this Ubuntu scope. [Collector](../web_demo/COLLECTOR.md) · [Site lifecycle](../infra/demo/SITE_LIFECYCLE.md)
 
 ## Implementation and process ownership
 
-Use one Go module under `web_demo/` for gateway, controller, broker, collector,
-account reconciler and pipeline orchestration. Use standard `net/http`,
-`html/template`, `encoding/json` and `net` where adequate. Select and lock
-maintained JWT, WebSocket and SQLite libraries when their consuming component
-arrives; do not implement cryptography or a WebSocket parser here.
-Use Python 3.12/3.13 for bounded climate conversion with the supported FEAM SDK,
-Polars and Rasterio. Python runs under the pipeline's identity with fixed
-argument arrays. FEAM Rust services/CLI remain the only publication/resolution
-authority. No new Rust crate or parallel FEAM business implementation is needed.
-
-Go entrypoints will live under `cmd/{gateway,controller,broker,collector,
-reconciler,pipeline}` with shared records in `internal/`. W0 introduces schemas
-and validation only; runnable servers arrive in their named workplan phases.
+The Go module under [web_demo/](../web_demo/) implements the gateway, controller, broker, collector, reconciler and pipeline. Private IPC and persistence contracts use versioned [schemas](../web_demo/schemas/). Python handles bounded scientific conversion. Rust core services own validation, publication and resolution. The following tables specify service responsibilities for `feam.web.v1`. Dated implementation and deployed outcomes are recorded in the [acceptance index](ubuntu_web_dev_demo_acceptance.md).
 
 | Process / OS identity | Exclusive authority | Permitted inputs and boundaries |
 | --- | --- | --- |
@@ -201,10 +192,8 @@ versioned configuration contract. Defaults are explicit in the sanitized
 policy, secret, UUID or accounting state. Test mode cannot enable public
 admission or billable inference. Production requires exact issuer/audiences,
 approved immutable artifacts, configured retention/reviewers and current inputs;
-W0's placeholder examples are structurally valid, not deployment-ready.
+the checked-in examples supply placeholders for validation.
 
 Private inventory uses SSH strict host checking, no production credentials in
 CI, and Vault-encrypted secrets/roster transferred deliberately from the ignored
-local source. Existing consent remains recorded; do not invent another consent
-gate. [Input tracking](../infra/demo/README.md#inputs) names I1–I7 and later gates.
-No W0 example authorizes live traffic, public exposure or a paid purchase.
+local source. Use the approved participant roster and consent record. The operator supplies current private configuration for the [read-only preflight](../infra/demo/README.md#private-read-only-preflight) and verifies the [provisioning inputs](../infra/demo/PROVISIONING.md#reviewed-prerequisites-and-inputs).

@@ -1,4 +1,4 @@
-# W8 staged edge acceptance
+# Browser access and edge verification
 
 This recipe prepares the existing `613202690.xyz` zone for an explicitly approved
 staging run. It does not activate the initial cohort, open a public route, send
@@ -15,7 +15,7 @@ cloud work. The 2026-09-25 takeover inventory found no tunnels to preserve.
 ## Local checks
 
 Use the pinned Terraform 1.14.5 and Cloudflare provider 5.22.0 from
-[the toolchain](toolchain.md), and Python from the locked development environment
+[the toolchain](README.md#toolchain), and Python from the locked development environment
 (`requirements-dev.lock`) for tests. The live probe itself uses only the standard
 library. From the repository root:
 

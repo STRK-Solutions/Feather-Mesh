@@ -6,9 +6,7 @@
 
 Feather Mesh (feam) is an HPC-native middleware layer that standardizes how teams publish, discover, and consume reusable data products without forcing teams to give up ownership of their data. It is intended to reduce duplicated work, improve cross-team interoperability, and make pipelines more reliable by replacing ad hoc path conventions with a governed product catalog and deterministic retrieval workflows.
 
-If you do not know the project yet, read the repository's
-[`map.md`](../map.md) first. It defines the beginner mental model and terminology
-while clearly separating personal orientation notes from binding contracts.
+Begin with the [project overview](../README.md) for a provider-to-consumer walkthrough and the browser demo.
 
 Start here when contributing to the current Rust implementation:
 
@@ -156,7 +154,7 @@ version or removed peer cannot be reopened through a cached provider path.
 The full manifest, metadata, lifecycle, cache, protocol, STAC, integrity, and
 staging contract is in [`docs/data_access_contract.md`](../docs/data_access_contract.md).
 The supported subprocess SDK is [`python_sdk/`](python_sdk/README.md).
-[Notebook and batch-job examples](../docs/data_access_examples.md) show bounded
+[Notebook and batch-job examples](python_sdk/README.md#batch-table-job) show bounded
 Rasterio windows, lazy Polars scans, private STAC discovery, provenance, and staging.
 
 To build the CLI and run the seven installed-package tests, follow the
@@ -180,6 +178,15 @@ falls back to a legacy `registry.db`:
 
 ```bash
 cargo run -p mesh_cli --features tui -- tui --project /work/client --agent off
+```
+
+For a disposable provider and client on your own machine, run the following from the Rust workspace. The setup script publishes synthetic table and raster fixtures and configures a working peer plus an intentionally unavailable peer.
+
+```bash
+cargo build --locked -p mesh_cli --features tui
+demo_root=$(mktemp -d)
+scripts/tui_agent_stage1_demo.sh "$demo_root"
+target/debug/mesh_cli --project "$demo_root/client with spaces" tui --agent off
 ```
 
 An optional descriptive source-product catalogue opens in a separate read-only
@@ -221,12 +228,12 @@ unread marker and independent `PgUp`/`PgDn` scrolling. Transcripts are bounded
 to 1 MiB of rendered text, reset on project/profile changes, and are never
 persisted automatically.
 
-Profiles, disclosure policy, API-key environment references, bounded tools,
-review semantics, and recovery outcomes are defined in the
-[TUI and agent-harness design](../docs/tui_agent_harness_design.md). Drafts are
+The hosted profile sets the disclosure policy, tool permissions, resource bounds and API-key environment variable. The assistant can propose an operation. The TUI binds the proposal to an exact local review and the user approves or rejects it. A new conversation cannot reuse a pending confirmation. HPC-local inference is a future design requiring site approval and evaluation. Drafts are
 editable with `:draft` commands; `:recover` reconciles pending journal records
 without replay. Runnable terminal, evaluation, and router-screening checks live
 in [`scripts/`](scripts/); live router traffic requires explicit opt-in.
+
+The September 24, 2026 acceptance record reports that the Stage-1 hosted harness solved 97 of 100 held-out synthetic tasks. The completed state and disclosure checks detected zero unauthorized actions. The corpus used 169 requests and 90 tool actions with a 2,436 ms median task latency and US$0.0163681504 known cost. The later Ubuntu browser smoke exercised the deployed participant workflow separately. [Held-out results](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/stage1-2026-09-23/live-heldout-v3.json) · [Acceptance and earlier attempts](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/tui_agent_stage1_acceptance.md#final-fresh-acceptance) · [Ubuntu browser and model evidence](../docs/ubuntu_web_dev_demo_acceptance.md)
 
 ### Commands
 
@@ -337,7 +344,7 @@ typed proposals; it has no terminal or direct peer-mutation authority. The
 Python SDK invokes the structured CLI protocol and does not reimplement peer
 visibility or publication rules.
 
-For general product background, see `Feather_Mesh_PDD_Revised.pdf` at the repository root. For peer data access, [data_access.md](../docs/data_access.md) supplies confirmed requirements and [`docs/data_access_contract.md`](../docs/data_access_contract.md) supplies the settled implementation contract. The legacy SQLite workflow above remains available for migration but does not bypass peer publication or discovery rules.
+The [peer contract](../docs/data_access_contract.md) defines confirmed requirements, storage formats and adapter behavior. The standalone SQLite registry supports the legacy commands.
 
 ---
 
@@ -350,3 +357,32 @@ For general product background, see `Feather_Mesh_PDD_Revised.pdf` at the reposi
 | `cargo run`   | Build and run               |
 | `cargo test`  | Run tests                   |
 | `cargo clean` | Remove build artifacts      |
+
+## Shared service ownership
+
+The [catalog service](mesh_core/src/services/catalog_service.rs) combines project-visible records. [Peer access](mesh_core/src/services/peer_access.rs) owns registration, inspection, routes, and resolution. Its [service modules](mesh_core/src/services/peer_access/) implement sealed releases, manifest I/O, scientific granules, staging recovery, workflow receipts, and audit. Interactive operations prepare and recheck a proposed mutation. The TUI collects confirmation. The operation journal records recovery state. The legacy registry service coordinates the SQLite repositories.
+
+## Peer reader fixtures
+
+The legacy filesystem test uses the checked-in [Ottawa CSV](mesh_core/tests/data/lab_a/canada_climate_observations_daily.csv). The peer fixtures exercise the native readers.
+
+The [fixture generator](mesh_core/tests/data/peer_access/generate_fixtures.py) creates the small binary test fixtures used by the
+Python/STAC integration suite. It is deliberately deterministic:
+
+```bash
+# From the Rust workspace
+python3 -m venv /tmp/feam-fixtures-venv
+/tmp/feam-fixtures-venv/bin/python -m pip install pyarrow rasterio numpy
+/tmp/feam-fixtures-venv/bin/python mesh_core/tests/data/peer_access/generate_fixtures.py
+```
+
+Expected table values are `station_id` 1–4 and `temperature` 11–14 across the
+two Parquet shards. `temperature.tiff` is a 2×2 EPSG:4326 GeoTIFF with pixels
+`[[7, 8], [9, 10]]`, nodata `255`, and bounds `[-76, 45, -75, 46]`.
+
+The generator also writes a renamed CSV, a corrupt Parquet footer, an
+incompatible shard, and a plain TIFF without GeoTIFF tags. Traversal, broken
+links, cycles, namespace mismatch, and source/output alias cases are created in
+temporary test directories because committing those filesystem objects would be
+non-portable. Rust tests independently generate equivalent valid Parquet and
+GeoTIFF samples using the pinned `parquet 60.0.0` and `tiff 0.10.3` inspectors.

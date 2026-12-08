@@ -137,7 +137,7 @@ python web_demo/importers/verify_bundle.py --provider PRIVATE_PROVIDER \
   --executable ABSOLUTE_FEAM_BINARY
 ```
 
-The [CALMS Week-44 local record](../docs/evaluations/web-demo/calms-week44-local-evidence.md)
+The [CALMS Week-44 local record](../docs/ubuntu_web_dev_demo_acceptance.md#calms-local-validation-on-november-14-2026)
 and [exact hash receipt](../docs/evaluations/web-demo/calms-week44-mac-real-source-readers.json)
 apply the same boundary to all six archive families: real local conversion and
 native-reader success are evidence for review, not an Ubuntu promotion.
@@ -152,8 +152,7 @@ provenance stay private. The dataset mount ancestor must already allow traversal
 Missing `setfacl`, wrong ownership or ACL errors leave promotion unknown and
 unassignable until reconciliation completes; no chmod-to-world-readable fallback
 exists. Linux tagged integration additionally requires `acl` (`setfacl`/`getfacl`)
-and checks serving versus private ACLs. Separate-identity sandbox reads/writes
-remain a deployed acceptance gate.
+and checks serving versus private ACLs. On September 25, 2026, the granted Ubuntu participant read the promoted table and raster in a browser and could not write the serving manifest. A second participant had no mount, received `PeerUnavailableError` and could not write the direct path. The October 31 eight-raster promotion and the November local-only CALMS run cover separate releases. [September browser grant/denial](https://github.com/STRK-Solutions/Feather-Mesh/blob/86b428a6a4ac2a3c828deb1ae5669ca1b3bc9e38/docs/evaluations/web-demo/u02-browser-grant.json) · [October Ubuntu grants](../docs/ubuntu_web_dev_demo_acceptance.md#ubuntu-climate-release-on-october-31-2026) · [CALMS local verification](../docs/ubuntu_web_dev_demo_acceptance.md#calms-local-validation-on-november-14-2026)
 
 The gateway adds audited administrator assignment/revocation at `/datasets/grant`.
 Assignment validates the exact release against pipeline IPC. Grant CAS increments

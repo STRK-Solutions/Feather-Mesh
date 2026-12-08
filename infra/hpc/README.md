@@ -198,5 +198,5 @@ the newer channel, and exercises job pinning, rollback, and offline import.
 For target-site acceptance, record the cluster, architecture, Apptainer
 version, registry route, activated digest, and compute job ID. Exercise a
 failed canary and rollback with a previously submitted job. The
-[peer-access HPC checklist](../../docs/data_access_hpc_checklist.md) tracks
+[peer-access HPC checklist](PILOT.md#facility-acceptance-checklist) tracks
 separate-user access, filesystem behavior, and multi-node evidence.
