@@ -9,6 +9,8 @@ The browser deployment runs the FEAM CLI/TUI and the installed Python SDK in a p
 - In hosted mode the broker owns upstream credentials and checks signed allocations, per-request limits and scoped capabilities. The assistant receives policy-permitted text and bounded tool summaries. Mutations require local review. The operator holds the spending ledger outside demo compute. [Broker](../web_demo/BROKER.md)
 - The existing research cohort has recorded consent. The collector enforces the 30-day research retention policy, honors withdrawal, separates private identity mapping from events and restricts exports to the authorized reviewer. The private archive is verified locally and copied to the operator Mac before destructive teardown. The intended future use is reviewed training and evaluation material for a small model. Cloud VMs and R2 are shelved for this Ubuntu scope. [Collector](../web_demo/COLLECTOR.md) · [Site lifecycle](../infra/demo/SITE_LIFECYCLE.md)
 
+The [static documentation site](../demo_site/README.md) builds independently of the participant services. CI publishes a downloadable site artifact. Hosting that artifact on Ubuntu remains future work.
+
 ## Implementation and process ownership
 
 The Go module under [web_demo/](../web_demo/) implements the gateway, controller, broker, collector, reconciler and pipeline. Private IPC and persistence contracts use versioned [schemas](../web_demo/schemas/). Python handles bounded scientific conversion. Rust core services own validation, publication and resolution. The following tables specify service responsibilities for `feam.web.v1`. Dated implementation and deployed outcomes are recorded in the [acceptance index](ubuntu_web_dev_demo_acceptance.md).
