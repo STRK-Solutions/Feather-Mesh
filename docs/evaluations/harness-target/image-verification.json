@@ -1,0 +1,19 @@
+{
+  "source_sha256": "e601a6097e9fefaefa28d74b384f51581b86fd1157e8a0f7a7128ab5b9a30731",
+  "image_tag": "feam-terminal:harness-e601a6097e9fefae",
+  "image_id": "sha256:21bcf2d434748297a82d6b4d8c013d4ad96e9b3379b8c47f3ac03dc3322a0fb5",
+  "exit_code": 0,
+  "networkless_sdk_smoke": "passed",
+  "deployed": false,
+  "external_inference_requests": 0,
+  "release_binary_sha256": {
+    "feam": "f0400b9d6a4e761fc3aca5fcaa641f806a35a298cb091e29994fa2faf9b1c470",
+    "broker": "ce040c8c40cd7fe838274b258d16da0a56834c4859a43fed2029d3ddbc88375d",
+    "model-adapter": "eea5b5b2b9e6ee819456a2697c59ecc4b0e2a252ec336b41e4f80cb29ac0f45d",
+    "ttyd": "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
+  },
+  "fake_pty": "passed",
+  "fake_pty_seconds": 8.95069525798317,
+  "network": "none",
+  "limits": "Candidate container only; not hosted browser or live model acceptance."
+}

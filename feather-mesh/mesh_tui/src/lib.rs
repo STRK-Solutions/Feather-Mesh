@@ -3170,7 +3170,8 @@ fn render_review(
     frame.render_widget(Paragraph::new(format!("y confirm | n deny | e edit choice | h ask assistant | PgUp/PgDn full details\nChanged state requires a fresh review. No approval survives restart.\n{capture_status}")).wrap(Wrap { trim: false }), rows[0]);
     frame.render_widget(
         Paragraph::new(sanitize_terminal_text(&format!(
-            "Operation: {}\n{}",
+            "Operation: {}\nAction: {}\n{}",
+            review.operation_id(),
             review.kind(),
             review.summary()
         )))

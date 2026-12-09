@@ -1,0 +1,87 @@
+{
+  "environment": "local_pty",
+  "platform": "darwin",
+  "transport": "deterministic_replay",
+  "hosted_browser": false,
+  "model_requests": 0,
+  "cost_usd": 0,
+  "workflows": [
+    {
+      "workflow": "consumer_table",
+      "passed": true,
+      "end_to_end_seconds": 2.179511999973329,
+      "checks": [
+        "discovery",
+        "comparison",
+        "ordinary second reference",
+        "bounded query",
+        "denial",
+        "selected-version staging",
+        "receipt follow-up"
+      ],
+      "human_interventions": 0,
+      "scripted_local_input_actions": 4,
+      "model_requests": 0,
+      "cost_usd": 0
+    },
+    {
+      "workflow": "consumer_raster",
+      "passed": true,
+      "end_to_end_seconds": 4.3358669170120265,
+      "checks": [
+        "comparison",
+        "registered window",
+        "known pixels",
+        "local evidence export",
+        "verified stage",
+        "native execution of generated Polars and Rasterio examples"
+      ],
+      "human_interventions": 0,
+      "scripted_local_input_actions": 4,
+      "model_requests": 0,
+      "cost_usd": 0
+    },
+    {
+      "workflow": "producer_table",
+      "passed": true,
+      "end_to_end_seconds": 2.4517092499881983,
+      "checks": [
+        "selected baseline",
+        "local draft picker",
+        "missing private fact",
+        "validation error correction",
+        "manifest diff review",
+        "publish",
+        "discover",
+        "withdraw",
+        "catalog follow-up"
+      ],
+      "human_interventions": 0,
+      "scripted_local_input_actions": 8,
+      "model_requests": 0,
+      "cost_usd": 0
+    },
+    {
+      "workflow": "producer_raster",
+      "passed": true,
+      "end_to_end_seconds": 2.5124304170021787,
+      "checks": [
+        "selected baseline",
+        "local draft picker",
+        "missing private fact",
+        "validation error correction",
+        "manifest diff review",
+        "publish",
+        "discover",
+        "withdraw",
+        "catalog follow-up"
+      ],
+      "human_interventions": 0,
+      "scripted_local_input_actions": 8,
+      "model_requests": 0,
+      "cost_usd": 0
+    }
+  ],
+  "passed": true,
+  "elapsed_seconds": 13.739255915977992
+}
