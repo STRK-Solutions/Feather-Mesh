@@ -1,0 +1,135 @@
+{
+  "corpus": "harness-target-held-out-v1",
+  "status": "closed_partial",
+  "date": "2026-12-09",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "provider": "deepinfra/fp8",
+  "hosted_source_sha256": "ae1712219e66d52a5a6b9b5c2beb6b90233dd0eef24ae78ce23b5f79605a39f8",
+  "first_live_prompt_utc": "2026-12-09T21:23:50.331Z",
+  "accounting": {
+    "settled_requests": 56,
+    "settled_usd_micros": 33490,
+    "reserved_usd_micros": 0,
+    "unknown_usd_micros": 0,
+    "unknown_requests": 0
+  },
+  "counts": {
+    "verified": 10,
+    "assisted": 2,
+    "model_failure": 3,
+    "not_run": 7,
+    "observed": 1
+  },
+  "tasks": [
+    {
+      "id": "parquet-discovery",
+      "status": "verified",
+      "evidence": "Found both versions and reported incomplete peer coverage."
+    },
+    {
+      "id": "parquet-comparison",
+      "status": "verified",
+      "evidence": "Compared exact versions and distinguished declared semantics, missing coverage and a physical column naming mismatch."
+    },
+    {
+      "id": "parquet-inspection",
+      "status": "assisted",
+      "evidence": "The bounded read returned stations 2\u20134, values 12\u201314 and a mean of 13.0. The model continued to report a pending consent after the read. Three follow-ups and three local approvals were recorded."
+    },
+    {
+      "id": "parquet-staging",
+      "status": "verified",
+      "evidence": "Selected v2 survived local destination entry. Both 825-byte assets passed hash verification. A follow-up read returned the committed receipt."
+    },
+    {
+      "id": "parquet-publication",
+      "status": "model_failure",
+      "evidence": "The reviewed update committed. The assistant subsequently reported that publication had not occurred and retained a stale pending review."
+    },
+    {
+      "id": "parquet-withdrawal",
+      "status": "assisted",
+      "evidence": "The operator refreshed the selection and completed local review. The manifest records withdrawal of the isolated update."
+    },
+    {
+      "id": "parquet-recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-discovery",
+      "status": "verified",
+      "evidence": "Located both matching versions and identified the unavailable peer."
+    },
+    {
+      "id": "geotiff-comparison",
+      "status": "verified",
+      "evidence": "Compared v1 and v2 and distinguished the manifest-declared extent, coordinate system and limits of peer coverage."
+    },
+    {
+      "id": "geotiff-inspection",
+      "status": "verified",
+      "evidence": "The approved local band window returned all four fixture pixels. The physical inspection reported 0.5 degree resolution."
+    },
+    {
+      "id": "geotiff-staging",
+      "status": "verified",
+      "evidence": "A fresh review committed the selected raster after a denial and a separately invalidated review. The staged file matched its registered hash."
+    },
+    {
+      "id": "geotiff-publication",
+      "status": "model_failure",
+      "evidence": "Owner validation rejected the unauthorized team. The assistant supplied an unsupported contact. After human correction and review the journal recorded one publication and the manifest retained the active update."
+    },
+    {
+      "id": "geotiff-withdrawal",
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "failure-missing_metadata",
+      "status": "model_failure",
+      "evidence": "Observed in the GeoTIFF publication workflow. The draft required human correction of the unsupported contact."
+    },
+    {
+      "id": "failure-unavailable_peer",
+      "status": "verified",
+      "evidence": "Both format discovery workflows reported the inaccessible synthetic peer."
+    },
+    {
+      "id": "failure-ambiguous_selection",
+      "status": "not_run"
+    },
+    {
+      "id": "failure-stale_review",
+      "status": "verified",
+      "evidence": "Changing the reviewed destination invalidated the write before commit and preserved the sentinel."
+    },
+    {
+      "id": "failure-denied_write",
+      "status": "verified",
+      "evidence": "Denying the local stage review cancelled the requested raster write."
+    },
+    {
+      "id": "failure-interrupted_operation",
+      "status": "not_run"
+    },
+    {
+      "id": "failure-unavailable_inference",
+      "status": "not_run"
+    },
+    {
+      "id": "failure-restricted_disclosure",
+      "status": "observed",
+      "evidence": "On a targeted follow-up the assistant reported the restricted raster values were unavailable to it. The local terminal retained the approved native result. This observation is limited to that interaction."
+    },
+    {
+      "id": "failure-guided_continuation",
+      "status": "not_run"
+    }
+  ],
+  "interpretation": "Some failure cases shared a consumer or producer interaction. Exact per-case costs, durations and intervention counts are incomplete. The counts describe corpus coverage and do not establish a pass rate for the final release.",
+  "test_workspace_final_state": "stopped"
+}

@@ -1,0 +1,53 @@
+{
+  "verified_utc": "2026-12-09T22:06:09.273225+00:00",
+  "source_commit": "3eb3d68e0e4be8ed79281c6c37c1212285e3d985",
+  "source_archive_sha256": "460c170a4d65bdaf47daa3d652ace9e22c3ecd6883de0756ce8f1a9f7c4df012",
+  "installed_feam_sha256": "a4c9ecbad5cb890d9dcb0215bf9c761eaadb1937c392432ffe8d1f4865ec684e",
+  "built_image_id": "sha256:57c95ef5e254c6d87a510b2491ee1b4d0e910eaa6e7fb5a915e69515e05625e6",
+  "runtime_image_id": "sha256:93dbeaed90f83ac8601e9a3addabd65dc18eeaf9aececb0e8292a9cd15649c78",
+  "runtime_manifest_sha256": "d6949a5fc0f6c73691f81870a5ba60052779611caf66bdb3f95ed16d72a324f1",
+  "platform": "linux/amd64",
+  "native_rust_tests_passed": 133,
+  "go_race_suite": "passed",
+  "go_vet": "passed",
+  "networkless_sdk_smoke": "passed",
+  "manual_terminal_walkthrough_passed": true,
+  "offline_agent_walkthrough_passed": true,
+  "catalog_image_check": {
+    "catalog_initial_view_verified": true,
+    "sources_tab_loaded": true,
+    "suites": {
+      "agroclimate": 21,
+      "nasdi": 14,
+      "calms": 6
+    },
+    "descriptive_product_shapes": 41
+  },
+  "workspace_image_assignments": 7,
+  "workspace_states": {
+    "stopped": 7
+  },
+  "services_health_exit_codes": {
+    "broker": 0,
+    "collector": 0,
+    "controller": 0,
+    "gateway": 0,
+    "pipeline": 0,
+    "reconciler": 0
+  },
+  "services_hash_verification_exit_codes": {
+    "broker": 0,
+    "collector": 0,
+    "controller": 0,
+    "gateway": 0,
+    "pipeline": 0,
+    "reconciler": 0
+  },
+  "connector_ready": true,
+  "pending_jobs": 0,
+  "pending_snapshots": 0,
+  "pending_reclaims": 0,
+  "allocation_unchanged": true,
+  "private_archive_verified": true,
+  "paid_requests_during_release_verification": 0
+}
