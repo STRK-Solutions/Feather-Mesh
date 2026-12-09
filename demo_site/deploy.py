@@ -44,7 +44,10 @@ def main():
            "-o", "ConnectTimeout=10", "-i", str(Path(t["identity_file"]).expanduser())]
     if a.known_hosts:
         ssh.extend(["-o", f"UserKnownHostsFile={a.known_hosts}"])
-    ssh.extend([t["user"] + "@" + t["host"], "sudo", "-n", "-u", "feam-docs", HELPER, a.action])
+    # The deployment account's existing noninteractive sudo rule targets root.
+    # Drop to the release-store owner before opening the artifact on Ubuntu.
+    ssh.extend([t["user"] + "@" + t["host"], "sudo", "-n", "/usr/sbin/runuser",
+                "-u", "feam-docs", "--", HELPER, a.action])
     if a.action != "install":
         subprocess.run(ssh, check=True)
         return
@@ -63,4 +66,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f"Documentation deployment command failed (exit {exc.returncode}). Check the preceding diagnostic.") from None
