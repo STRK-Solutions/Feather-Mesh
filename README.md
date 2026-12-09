@@ -15,6 +15,7 @@ Feather Mesh helps research teams on a shared filesystem publish, discover and r
 
 | Task | Guide |
 | --- | --- |
+| Read the guides on the participant portal | [Feam documentation](https://feam.613202690.xyz/docs/) opens after sign-in, including when your workspace is stopped. |
 | Preview or build the static documentation site | [Documentation site guide](demo_site/README.md) |
 | Present Feather Mesh in a browser | [Ottawa climate walkthrough](web_demo/README.md#ottawa-climate-walkthrough) and [dated demo results](docs/ubuntu_web_dev_demo_acceptance.md) |
 | Build the CLI or try the TUI | [Rust workspace and commands](feather-mesh/README.md) |
