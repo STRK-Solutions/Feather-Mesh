@@ -56,6 +56,11 @@ jobs:
       with:
         python-version: '3.11'
 
+    - name: Verify Rust and hosted broker tool schema parity
+      run: |
+        cargo run --quiet -p mesh_agent --example tool_schemas > /tmp/feam-tool-schemas.json
+        python -c "import json; assert json.load(open('/tmp/feam-tool-schemas.json')) == json.load(open('../web_demo/internal/broker/tools.json'))"
+
     - name: Check router model screening offline
       run: python -m unittest discover -s scripts -p test_router_model_screen.py
 
@@ -79,6 +84,7 @@ jobs:
       run: |
         cargo build -p mesh_tui --features test-driver --example terminal_probe
         cargo build -p mesh_agent --all-features --example stage1_eval
+        cargo build -p mesh_core --example scientific_example
     - name: Install the SDK with table, raster, and STAC test dependencies
       run: python -m pip install ./python_sdk[test] -r scripts/stage1-test-requirements.txt
     - name: Generate reproducible peer-access fixtures
@@ -106,5 +112,6 @@ jobs:
         python -m unittest discover -s scripts -p test_demo_reset.py
         python scripts/tui_walkthrough.py --mode manual --output /tmp/feam-manual.json
         python scripts/tui_walkthrough.py --mode fake --output /tmp/feam-fake.json
+        python scripts/harness_target_walkthrough.py --output /tmp/feam-harness-target.json
         target/debug/examples/stage1_eval --fake --output /tmp/feam-offline-evaluation.json
         target/debug/examples/stage1_eval --fake --corpus mesh_agent/evaluations/held-out-v3.1.json --output /tmp/feam-heldout-fixtures.json

@@ -52,6 +52,8 @@ pub struct PreparedPublication {
     pub request: PublicationRequest,
     pub estimated_asset_bytes: u64,
     pub validated: PublishedVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comparison: Option<serde_json::Value>,
     pub inventory_fingerprint: String,
     pub source_state: String,
 }
@@ -272,9 +274,61 @@ pub fn prepare_publication(
         estimated_asset_bytes: candidate.assets.iter().map(|asset| asset.size).sum(),
         inventory_fingerprint: publication_fingerprint(&candidate)?,
         validated: candidate,
+        comparison: None,
         source_state,
         request,
     })
+}
+
+/// An update comparison is tied to an explicitly selected previous version.
+pub fn prepare_publication_against(
+    root: impl Into<PathBuf>,
+    request: PublicationRequest,
+    prior: Option<&super::scientific::ProductSelection>,
+) -> PeerResult<PreparedPublication> {
+    let mut prepared = prepare_publication(root, request)?;
+    if let Some(prior) = prior {
+        let expected = super::peer_access::reference(
+            &prepared.request.namespace,
+            &prepared.request.product_id,
+        );
+        if prior.reference != expected {
+            return Err(PeerError::Policy(
+                "update baseline must be the same owned product".into(),
+            ));
+        }
+        let project = Project::open(&prepared.project_root)?;
+        let previous = resolve(&project, &prior.reference, &prior.version, None, false)?;
+        let previous = serde_json::to_value(previous)?;
+        let current = serde_json::to_value(&prepared.validated)?;
+        let mut changes = serde_json::Map::new();
+        for key in [
+            "description",
+            "intended_use",
+            "limitations",
+            "usage_policy",
+            "classification",
+            "quality",
+            "lineage",
+            "table",
+            "raster",
+        ] {
+            if previous[key] != current[key] {
+                changes.insert(
+                    key.into(),
+                    serde_json::json!({"before":previous[key],"after":current[key]}),
+                );
+            }
+        }
+        changes.insert(
+            "inventory".into(),
+            serde_json::json!({"before":previous["assets"],"after":current["assets"]}),
+        );
+        prepared.comparison = Some(
+            serde_json::json!({"reference":prior.reference,"previous_version":prior.version,"new_version":prepared.request.version,"changes":changes}),
+        );
+    }
+    Ok(prepared)
 }
 
 pub fn prepare_stage(

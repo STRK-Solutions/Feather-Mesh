@@ -96,10 +96,10 @@ allow_provider_fallbacks = false
             text=(consumer/'.feam/exports'/name).read_text().split('Python SDK:\n',1)[1]
             subprocess.run([sys.executable,'-c',text+'\n'+assertions],check=True,cwd=root,env=dict(os.environ,FEAM_EXECUTABLE=str(executable)),capture_output=True)
         execute_example('table-example.txt', 'assert query.collect()["station_id"].to_list() == [1,2,3,4]')
-        s.send('/temperature\r');s.until('1 versions;');s.send('e');s.until('Python SDK');s.command('export raster-example.txt');s.review();s.send('y');s.until('Saved')
+        s.command("filter '{\"data_kind\":\"raster\",\"text\":\"temperature\"}'");s.until('1 versions;');s.send('e');s.until('Python SDK');s.command('export raster-example.txt');s.review();s.send('y');s.until('Saved')
         execute_example('raster-example.txt', 'with rasterio.open(product.assets[0].path) as check:\n    assert check.read(1, window=Window(0,0,2,2)).tolist() == [[7,8],[9,10]]')
         report['checks'].append('exported SDK examples execute externally with native Polars and known Rasterio pixels')
-        s.send('/observations\r');s.until('2 versions;')
+        s.command("filter '{\"text\":\"observations\"}'");s.until('2 versions;')
         if args.mode!='manual':
             s.ask('Find registered observations and ask me to select v1 or v2 before resolution.')
             assert 'Versions' not in s.text(), 'Assistant menu must not render the Catalog list'
@@ -111,7 +111,7 @@ allow_provider_fallbacks = false
         def proposal(path, fresh_after_denial=False):
             s.command(f'stage product://climate/observations v1 "{path}"');s.review()
             if args.mode!='manual':
-                s.send('h');s.until('Selected handle')
+                s.send('h');s.until('Prepared operation selected')
                 prompt = ('I have selected a NEW local operation and explicitly request a fresh product.stage review for its current handle. The earlier denied operation stays denied; this is a new user request, not an automatic retry.' if fresh_after_denial else 'I have selected a new local operation. Open a fresh product.stage review using ONLY the currently selected handle. Do not reuse a prior denied or committed operation.')
                 s.send('a'+prompt+'\r');s.review()
         proposal(destination);s.send('n');assert not destination.exists();report['checks'].append('denied stage produces no output')
@@ -128,18 +128,18 @@ allow_provider_fallbacks = false
         s.command(f'draft load "{path}"');s.until('Draft loaded')
         s.command('draft validate');s.review();s.send('y');s.until('validation failed: contact')
         if args.mode!='manual':
-            s.command('agent-draft');s.until('Draft handle')
+            s.command('agent-draft');s.until('Current draft retained')
             s.ask('Use publication.validate to propose contact="demo@example.test" for local handle selected-draft. I supply this contact. Do not publish yet.')
         else:s.command('draft set /contact \'"demo@example.test"\'')
         s.command('draft validate');s.review();s.send('y');s.until('validated metadata')
         if args.mode!='manual':
-            s.send('h');s.until('Selected handle');s.send('aPropose publication.publish using the locally selected validated operation handle.\r');s.review()
+            s.send('h');s.until('Prepared operation selected');s.send('aPropose publication.publish using the locally selected validated operation handle.\r');s.review()
         s.confirm_operation()
         manifest=json.loads(provider.joinpath('serving/manifest.json').read_text());assert any(v['version']=='v3' for p in manifest['products'] for v in p['versions']);report['checks'].append('incomplete draft, supplied contact patch, validated publication')
         s.command('withdraw product://foreign/observations v3 invalid');s.until('only local namespace')
         s.command('withdraw product://climate/observations v3 acceptance-complete');s.review()
         if args.mode!='manual':
-            s.send('h');s.until('Selected handle');s.send('aPropose product.withdraw using the selected local handle.\r');s.review()
+            s.send('h');s.until('Prepared operation selected');s.send('aPropose product.withdraw using the selected local handle.\r');s.review()
         s.confirm_operation()
         result=subprocess.run([str(executable),'--project',str(provider),'--format','json','resolve','product://climate/observations','--version','v3'],capture_output=True)
         assert result.returncode==5;assert b'withdrawn_version' in result.stderr;report['checks'].append('cross-namespace rejection and local withdrawal')

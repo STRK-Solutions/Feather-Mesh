@@ -20,6 +20,9 @@ use mesh_core::peer::{Project, refresh, resolve};
 use mesh_core::services::interactive_operations::{RecoveryIdentity, path_state, reconcile};
 mod capture;
 mod controls;
+mod workflow;
+use mesh_core::services::scientific::{self, Inspection, ProductSelection};
+use workflow::LocalPrompt;
 #[cfg_attr(not(feature = "agent-hosted"), allow(dead_code))]
 mod guide;
 mod source_catalogue;
@@ -33,7 +36,7 @@ use mesh_core::services::catalog_service::{
 };
 use mesh_core::services::interactive_operations::{
     PreparedPublication, PreparedStage, PreparedWithdrawal, execute_publication, execute_stage,
-    execute_withdrawal, prepare_publication, prepare_stage, prepare_withdrawal,
+    execute_withdrawal, prepare_stage, prepare_withdrawal,
 };
 use mesh_core::services::operation_journal::OperationJournal;
 use ratatui::backend::CrosstermBackend;
@@ -95,9 +98,17 @@ pub fn run(mut options: TuiOptions) -> Result<(), TuiError> {
         ));
     }
     let mut app = App::new(options, journal);
-    if let Some(path) = app.source_catalogue_path.clone() {
+    let initial_section = app.section;
+    if let Some(path) = app
+        .source_catalogue_path
+        .clone()
+        .or_else(|| std::env::var_os("FEAM_SOURCE_CATALOGUE").map(PathBuf::from))
+    {
         match source_catalogue::load(&path) {
-            Ok(catalogue) => app.install_source_catalogue(catalogue),
+            Ok(catalogue) => {
+                app.install_source_catalogue(catalogue);
+                app.section = initial_section;
+            }
             Err(error) => {
                 app.views.source_catalogue.text = Some(error);
             }
@@ -447,6 +458,10 @@ enum InputMode {
     None,
     Search(String),
     Command(String),
+    Local {
+        prompt: LocalPrompt,
+        value: String,
+    },
     #[cfg(feature = "agent-hosted")]
     Agent(String),
 }
@@ -457,6 +472,11 @@ enum Review {
     Stage(Box<PreparedStage>),
     Withdrawal(Box<PreparedWithdrawal>),
     Inspect(serde_json::Value),
+    DraftAssets(serde_json::Value),
+    Scientific {
+        selection: ProductSelection,
+        inspection: Inspection,
+    },
     Save {
         path: PathBuf,
         text: String,
@@ -471,7 +491,9 @@ impl Review {
             Self::Publication(_) => ReviewKind::Publication,
             Self::Stage(_) => ReviewKind::Staging,
             Self::Withdrawal(_) => ReviewKind::Withdrawal,
-            Self::Inspect(_) => ReviewKind::Inspection,
+            Self::Inspect(_) | Self::DraftAssets(_) | Self::Scientific { .. } => {
+                ReviewKind::Inspection
+            }
             Self::Save { .. } => ReviewKind::Export,
         }
     }
@@ -481,7 +503,7 @@ impl Review {
             Self::Publication(value) => &value.operation_id,
             Self::Stage(value) => &value.operation_id,
             Self::Withdrawal(value) => &value.operation_id,
-            Self::Inspect(_) => "local-inspection",
+            Self::Inspect(_) | Self::DraftAssets(_) | Self::Scientific { .. } => "local-inspection",
             Self::Save { .. } => "local-export",
         }
     }
@@ -491,7 +513,7 @@ impl Review {
             Self::Publication(_) => "publication",
             Self::Stage(_) => "staging",
             Self::Withdrawal(_) => "withdrawal",
-            Self::Inspect(_) => "inspection",
+            Self::Inspect(_) | Self::DraftAssets(_) | Self::Scientific { .. } => "inspection",
             Self::Save { .. } => "export",
         }
     }
@@ -501,7 +523,10 @@ impl Review {
             Self::Publication(value) => &value.draft_fingerprint,
             Self::Stage(value) => &value.inventory_fingerprint,
             Self::Withdrawal(value) => &value.configuration_fingerprint,
-            Self::Inspect(_) | Self::Save { .. } => "local",
+            Self::Inspect(_)
+            | Self::DraftAssets(_)
+            | Self::Scientific { .. }
+            | Self::Save { .. } => "local",
         }
     }
 
@@ -510,7 +535,7 @@ impl Review {
             Self::Publication(p) => format!(
                 "Publish {} bytes; exact validated metadata and inventory:\n{}",
                 p.estimated_asset_bytes,
-                serde_json::to_string_pretty(p).unwrap()
+                serde_json::to_string_pretty(&serde_json::json!({"reference":format!("product://{}/{}",p.request.namespace,p.request.product_id),"expected_manifest_revision":p.expected_manifest_revision,"proposed_manifest_revision":p.expected_manifest_revision+1,"validated":p.validated,"comparison":p.comparison})).unwrap()
             ),
             Self::Stage(p) => format!(
                 "Copy {} assets / {} bytes; destination exists: {}; overwrite: {}\nDestination: {}\nReceipt: {}\n{}",
@@ -523,8 +548,21 @@ impl Review {
                 serde_json::to_string_pretty(&p.assets).unwrap()
             ),
             Self::Withdrawal(p) => format!(
-                "Withdraw {} {} at revision {}\nReason: {}",
+                "Withdraw {} {} at revision {}\nEffect: remove this version from discovery and new resolution; retain provider bytes and provenance.\nReason: {}",
                 p.reference, p.version, p.expected_manifest_revision, p.reason
+            ),
+            Self::Scientific {
+                selection,
+                inspection,
+            } => format!(
+                "Read locally: {} {}\n{}\nBounded read: up to 10000 table rows / 64 MiB, or 4096 pixels / 16 chunks. Results stay local unless the profile permits local observations. No mutation. y allows this read; n cancels.",
+                selection.reference,
+                selection.version,
+                serde_json::to_string_pretty(inspection).unwrap()
+            ),
+            Self::DraftAssets(draft) => format!(
+                "Inspect these selected assets for schema/dimensions before supplying scientific facts. This does not publish.\n{}",
+                serde_json::to_string_pretty(&draft["assets"]).unwrap()
             ),
             Self::Inspect(draft) => format!(
                 "Validate selected publication assets. This inspects formats and may hash every selected byte. No publication occurs until the subsequent validated review.\n{}",
@@ -568,6 +606,8 @@ enum CoreUpdate {
     },
     Review(Review),
     Draft(serde_json::Value),
+    Evidence(serde_json::Value),
+    DraftEvidence(serde_json::Value),
     Operation(String),
     Status(String),
     Recovered(Vec<String>),
@@ -589,6 +629,7 @@ struct App {
     source_catalogue: Option<SourceCatalogue>,
     source_selected: usize,
     source_catalogue_path: Option<PathBuf>,
+    manual_selection: Option<ProductSelection>,
     views: SectionViewState,
     status: String,
     review: Option<Review>,
@@ -600,6 +641,10 @@ struct App {
     query: CatalogQuery,
     history: Vec<Option<String>>,
     draft: Option<serde_json::Value>,
+    draft_observations: Option<serde_json::Value>,
+    publication_baseline: Option<ProductSelection>,
+    stage_choice: Option<(ProductSelection, PathBuf, bool)>,
+    withdrawal_choice: Option<(ProductSelection, String)>,
     quit_when_idle: bool,
     no_color: bool,
     capture: capture::Capture,
@@ -634,6 +679,7 @@ impl App {
             source_catalogue: None,
             source_selected: 0,
             source_catalogue_path,
+            manual_selection: None,
             views: SectionViewState::default(),
             status: format!("Manual mode; agent: {agent_status}"),
             review: None,
@@ -648,6 +694,10 @@ impl App {
             },
             history: Vec::new(),
             draft: None,
+            draft_observations: None,
+            publication_baseline: None,
+            stage_choice: None,
+            withdrawal_choice: None,
             quit_when_idle: false,
             no_color: std::env::var_os("NO_COLOR").is_some(),
             capture: capture::Capture::from_environment(),
@@ -810,10 +860,17 @@ impl App {
                     "review opened; no mutation or local save has committed",
                 ));
             }
+            Ok(CoreUpdate::Evidence(value)) => self.record_evidence(value),
+            Ok(CoreUpdate::DraftEvidence(value)) => {
+                self.draft_observations = Some(value.clone());
+                self.record_evidence(value);
+                self.next_draft_field();
+            }
             Ok(CoreUpdate::Draft(draft)) => {
                 self.views.catalog.text = Some(serde_json::to_string_pretty(&draft).unwrap());
                 self.views.catalog.scroll = 0;
                 self.draft = Some(draft);
+                self.sync_draft();
                 self.section = Section::Catalog;
                 self.status =
                     "Draft loaded; :draft set /field JSON, :draft validate, :draft save NAME"
@@ -852,6 +909,7 @@ impl App {
                     && let Some(id) = outcome["operation_id"].as_str()
                     && let Ok(harness) = self.agent.harness_mut(self.options.project_root.clone())
                 {
+                    harness.executor_mut().record_local_result(outcome.clone());
                     let _ = harness.record_review_outcome(id, outcome.clone());
                 }
                 self.operations.push(result.clone());
@@ -906,6 +964,11 @@ impl App {
             }
             Ok(CoreUpdate::Recovered(records)) => {
                 let count = records.len();
+                for record in &records {
+                    if let Ok(value) = serde_json::from_str::<serde_json::Value>(record) {
+                        self.record_evidence(value);
+                    }
+                }
                 self.operations = records;
                 self.reload();
                 self.observe(GuideObservation::success(
@@ -921,6 +984,10 @@ impl App {
                     None,
                     Some(if mutation { "unknown" } else { "failed" }),
                 );
+                #[cfg(feature = "agent-hosted")]
+                if let Ok(h) = self.agent.harness_mut(self.options.project_root.clone()) {
+                    h.executor_mut().record_local_result(serde_json::json!({"status":"local_validation_failed","error_kind":"local_operation_error","missing_fields":[],"scope":"local screen has the exact validation error; draft and selection retained"}));
+                }
                 self.status = error;
                 if let Some(action) = guide_action {
                     self.observe(GuideObservation::failure(action, &self.status));
@@ -930,11 +997,19 @@ impl App {
     }
     fn recover(&mut self) {
         let journal = self.journal.clone();
+        let root = self.options.project_root.clone();
         self.job("Reading private recovery journal…", false, move || {
             let mut records = Vec::new();
             for intent in journal.pending().map_err(|e| e.to_string())? {
-                let outcome = intent.recovery.as_ref().map(reconcile).transpose().map_err(|e| e.to_string());
-                records.push(format!("{}: {:?}. Observed current state; no approval retained and no retry performed.", intent.operation_id, outcome));
+                if let Some(identity)=&intent.recovery {
+                    let identity_root=match identity {RecoveryIdentity::Publication{project_root,..}|RecoveryIdentity::Stage{project_root,..}|RecoveryIdentity::Withdrawal{project_root,..}=>project_root};
+                    if std::fs::canonicalize(identity_root).ok()!=std::fs::canonicalize(&root).ok(){continue;}
+                    let outcome=reconcile(identity);
+                    records.push(match outcome {
+                        Ok(state)=>serde_json::json!({"operation_id":intent.operation_id,"state":state,"source":"authoritative_reconciliation","scope":"observed current manifest or receipt; no retry or approval retained"}).to_string(),
+                        Err(e)=>serde_json::json!({"operation_id":intent.operation_id,"state":"outcome_unknown","error_kind":e.kind(),"scope":"authoritative state unavailable; no retry performed"}).to_string(),
+                    });
+                }
             }
             Ok(CoreUpdate::Recovered(records))
         });
@@ -1207,6 +1282,9 @@ impl App {
         if self.review.is_some() {
             return self.handle_review_key(code);
         }
+        if matches!(self.input, InputMode::Local { .. }) {
+            return self.handle_local_input(code);
+        }
         if matches!(self.input, InputMode::Search(_)) {
             return self.handle_search_input(code);
         }
@@ -1270,6 +1348,44 @@ impl App {
                     self.status =
                         "Load a source catalogue with :source-catalogue \"CATALOGUE.json\".".into();
                 }
+                false
+            }
+            KeyCode::Char('S') | KeyCode::Char('W') | KeyCode::Char('i')
+                if self.section == Section::Catalog =>
+            {
+                if let Some(e) = self.selected_entry().cloned() {
+                    let selection = ProductSelection {
+                        reference: e.reference,
+                        version: e.version,
+                    };
+                    match code {
+                        KeyCode::Char('S') => {
+                            self.input = InputMode::Local {
+                                prompt: LocalPrompt::Stage(selection),
+                                value: String::new(),
+                            }
+                        }
+                        KeyCode::Char('W') => {
+                            self.input = InputMode::Local {
+                                prompt: LocalPrompt::Withdraw(selection),
+                                value: String::new(),
+                            }
+                        }
+                        _ => {
+                            self.review = Some(Review::Scientific {
+                                selection,
+                                inspection: Inspection::Schema,
+                            })
+                        }
+                    }
+                }
+                false
+            }
+            KeyCode::Char('P') => {
+                self.input = InputMode::Local {
+                    prompt: LocalPrompt::DraftPath("table".into()),
+                    value: String::new(),
+                };
                 false
             }
             KeyCode::Char('r') => {
@@ -1454,6 +1570,29 @@ impl App {
                     ));
                 }
             }
+            KeyCode::Char('e') => {
+                let edit = match &self.review {
+                    Some(Review::Stage(p)) => Some((
+                        LocalPrompt::Stage(ProductSelection {
+                            reference: p.reference.clone(),
+                            version: p.version.clone(),
+                        }),
+                        p.destination.to_string_lossy().into_owned(),
+                    )),
+                    Some(Review::Withdrawal(p)) => Some((
+                        LocalPrompt::Withdraw(ProductSelection {
+                            reference: p.reference.clone(),
+                            version: p.version.clone(),
+                        }),
+                        p.reason.clone(),
+                    )),
+                    _ => None,
+                };
+                if let Some((prompt, value)) = edit {
+                    self.handle_review_key(KeyCode::Char('n'));
+                    self.input = InputMode::Local { prompt, value };
+                }
+            }
             KeyCode::Char('h') =>
             {
                 #[cfg(feature = "agent-hosted")]
@@ -1468,11 +1607,9 @@ impl App {
                         && let Ok(harness) =
                             self.agent.harness_mut(self.options.project_root.clone())
                     {
-                        let id = harness.executor_mut().register_operation(operation);
+                        harness.executor_mut().register_operation(operation);
                         self.review = None;
-                        self.status = format!(
-                            "Selected handle {id}; press a to ask the assistant. No approval given."
-                        );
+                        self.status = "Prepared operation selected; press a to ask the assistant. No approval given.".to_string();
                     }
                 }
             }
@@ -1570,6 +1707,10 @@ impl App {
             return;
         }
         self.selected = (self.selected as isize + delta).clamp(0, len as isize - 1) as usize;
+        self.manual_selection = self.selected_entry().map(|e| ProductSelection {
+            reference: e.reference.clone(),
+            version: e.version.clone(),
+        });
         if self.section == Section::Lineage {
             self.views.lineage.scroll = 0;
         }
@@ -1605,6 +1746,17 @@ impl App {
 
     fn open_selected(&mut self) {
         if let Some(e) = self.selected_entry().cloned() {
+            self.manual_selection = Some(ProductSelection {
+                reference: e.reference.clone(),
+                version: e.version.clone(),
+            });
+            #[cfg(feature = "agent-hosted")]
+            if let Ok(h) = self.agent.harness_mut(self.options.project_root.clone()) {
+                h.executor_mut().task.selected = vec![ProductSelection {
+                    reference: e.reference.clone(),
+                    version: e.version.clone(),
+                }];
+            }
             self.resolve_view(e.reference, e.version, GuideAction::ProductOpened);
         }
     }
@@ -1730,7 +1882,8 @@ impl App {
                 let selected = std::fs::canonicalize(&selected).unwrap_or(selected);
                 let journal = std::fs::canonicalize(self.journal.root()).unwrap_or_else(|_| self.journal.root().to_path_buf());
                 if journal.starts_with(&selected) { self.status = "Select a project outside the private operation journal.".into(); return; }
-                self.session += 1; self.section = Section::Catalog; self.review = None; self.draft = None; self.page = None;
+                self.session += 1; self.section = Section::Catalog; self.review = None; self.draft = None; self.draft_observations = None;
+                self.publication_baseline = None; self.stage_choice=None; self.withdrawal_choice=None; self.manual_selection=None; self.page = None;
                 self.views = SectionViewState::default(); self.review_scroll = 0;
                 self.source_catalogue = None; self.source_selected = 0; self.source_catalogue_path = None;
                 self.options.source_catalogue = None;
@@ -1844,7 +1997,7 @@ impl App {
             #[cfg(feature = "agent-hosted")]
             ["agent-draft"] => {
                 if let Some(draft) = self.draft.clone() && let Ok(harness) = self.agent.harness_mut(root) {
-                    harness.executor_mut().register_draft("selected-draft".into(), draft); self.status = "Draft handle selected-draft exposed; ask for a metadata patch with a.".into();
+                    harness.executor_mut().register_draft("selected-draft".into(), draft); self.status = "Current draft retained; press a to supply or correct scientific facts.".into();
                     self.observe(GuideObservation::success(GuideAction::Command(guide_command), "bounded selected-draft handle registered locally"));
                 }
             }
@@ -1977,16 +2130,37 @@ impl App {
         let guide_kind = review.guide_kind();
         let root = self.options.project_root.clone();
         let journal = self.journal.clone();
+        let baseline = self.publication_baseline.clone();
         match review {
+            Review::Scientific {
+                selection,
+                inspection,
+            } => self.job("Reading bounded registered data…", false, move || {
+                let project = Project::open(root).map_err(|e| e.to_string())?;
+                scientific::inspect(&project, &selection, &inspection)
+                    .map(CoreUpdate::Evidence)
+                    .map_err(|e| e.to_string())
+            }),
+            Review::DraftAssets(draft) => self.job(
+                "Inspecting locally chosen draft assets…",
+                false,
+                move || {
+                    let project = Project::open(root).map_err(|e| e.to_string())?;
+                    mesh_core::peer::inspect_draft_assets(&project, &draft)
+                        .map(CoreUpdate::DraftEvidence)
+                        .map_err(|e| e.to_string())
+                },
+            ),
             Review::Inspect(value) => self.job(
                 "Inspecting formats and hashing selected assets; this read may be expensive…",
                 false,
                 move || {
                     let request = serde_json::from_value(value)
                         .map_err(|e| format!("Incomplete/invalid draft: {e}"))?;
-                    prepare_publication(root, request)
-                        .map(|p| CoreUpdate::Review(Review::Publication(Box::new(p))))
-                        .map_err(|e| e.to_string())
+                    match mesh_core::services::interactive_operations::prepare_publication_against(root, request, baseline.as_ref()) {
+                        Ok(p)=>Ok(CoreUpdate::Review(Review::Publication(Box::new(p)))),
+                        Err(e)=>{ let fields=match &e {mesh_core::peer::PeerError::Validation{field,..}=>vec![field.clone()],_=>Vec::new()}; Ok(CoreUpdate::Evidence(serde_json::json!({"status":"validation_failed","error_kind":e.kind(),"missing_fields":fields,"message":e.to_string(),"scope":"draft retained; correct the indicated field and request review again"}))) }
+                    }
                 },
             ),
             Review::Save {
@@ -2061,6 +2235,16 @@ impl App {
             self.status = "Recording unavailable; new assistant requests are paused.".into();
             return;
         }
+        self.sync_draft();
+        if let Some(selection) = self.manual_selection.take()
+            && let Ok(h) = self.agent.harness_mut(self.options.project_root.clone())
+        {
+            h.executor_mut().task.selected = vec![selection];
+            if let Some(page) = &self.page {
+                h.executor_mut().task.candidates = page.entries.clone();
+                h.executor_mut().task.coverage = serde_json::to_value(&page.coverage).unwrap();
+            }
+        }
         let capture_run_id = self.capture.begin_request();
         self.capture
             .emit("request", "model", "submitted", None, None);
@@ -2114,6 +2298,9 @@ impl App {
                 _ => 0,
             };
             for tool in &run.tools {
+                if let mesh_agent::ToolExecution::LocalAction { action } = tool {
+                    self.accept_local_action(*action.clone());
+                }
                 if let mesh_agent::ToolExecution::DraftPatch { draft, .. } = tool {
                     self.draft = Some(draft.clone());
                     self.views.catalog.text = Some(serde_json::to_string_pretty(draft).unwrap());
@@ -2145,7 +2332,11 @@ impl App {
                 "Assistant result #{run_id} ({:?}):\n{}\n\nTool activity:\n{}",
                 run.state,
                 safe_text,
-                serde_json::to_string_pretty(&run.tools).unwrap_or_else(|_| "unavailable".into())
+                run.tools
+                    .iter()
+                    .map(workflow::display_tool)
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
             );
             self.assistant_view
                 .finish(result, self.section == Section::Assistant);
@@ -2184,7 +2375,8 @@ fn record_tool_event(capture: &mut capture::Capture, tool: &mesh_agent::ToolExec
         mesh_agent::ToolExecution::Rejected { .. } => {
             capture.emit("outcome", "tool", "denied", None, Some("denied"))
         }
-        mesh_agent::ToolExecution::Clarification { .. } => {
+        mesh_agent::ToolExecution::LocalAction { .. }
+        | mesh_agent::ToolExecution::Clarification { .. } => {
             capture.emit("review", "model", "clarification", None, None)
         }
     }
@@ -2419,7 +2611,7 @@ impl HostedAgentState {
                         _ => (),
                     }
                 }
-                Ok(AgentWorkerMessage::Complete(id, mut harness, run)) => {
+                Ok(AgentWorkerMessage::Complete(id, mut harness, mut run)) => {
                     let cancelled = active.cancellation.is_cancelled() || id != active.run_id;
                     let kind = active.kind;
                     if ready.usage.len() == 100 {
@@ -2428,10 +2620,19 @@ impl HostedAgentState {
                     ready.usage.push(serde_json::json!({"run_id": id, "cancelled": cancelled, "usage": run.usage, "cost_usd": run.estimated_cost_usd}));
                     if cancelled {
                         harness.expire_interrupted_state();
+                        run.pending_operation = None;
+                        run.tools.retain(|tool| {
+                            matches!(
+                                tool,
+                                mesh_agent::ToolExecution::Read { .. }
+                                    | mesh_agent::ToolExecution::DraftPatch { .. }
+                            )
+                        });
+                        run.state = mesh_agent::AgentRunState::Stopped;
                     }
                     ready.harness = Some(*harness);
                     ready.pending = None;
-                    return (!cancelled).then_some((run, kind));
+                    return Some((run, kind));
                 }
                 Ok(_) => (),
                 Err(TryRecvError::Empty) => return None,
@@ -2511,6 +2712,10 @@ fn render(frame: &mut Frame, app: &App) {
         InputMode::None => key_hints(app.section, app.guide.active()),
         InputMode::Search(value) => format!("Search: {value}"),
         InputMode::Command(value) => format!("Command: {value}"),
+        InputMode::Local { prompt, value } => format!(
+            "{}: {value} | Enter choose | Esc retain and cancel",
+            prompt.label()
+        ),
         #[cfg(feature = "agent-hosted")]
         InputMode::Agent(value) => format!("Assistant: {value}"),
     };
@@ -2519,6 +2724,16 @@ fn render(frame: &mut Frame, app: &App) {
             .block(Block::default().borders(Borders::ALL)),
         rows[2],
     );
+    if let InputMode::Local { prompt, value } = &app.input {
+        let popup = Rect {
+            x: area.x + 1,
+            y: area.y + area.height.saturating_sub(12) / 2,
+            width: area.width.saturating_sub(2),
+            height: 10.min(area.height),
+        };
+        frame.render_widget(Clear, popup);
+        frame.render_widget(Paragraph::new(sanitize_terminal_text(&format!("{}\n\n{}\n\nEnter chooses locally. Esc cancels this input and retains the task.\nA separate review is required before changing data.",prompt.label(),value))).wrap(Wrap{trim:false}).block(Block::default().title("Local selection — stays on this computer").borders(Borders::ALL)),popup);
+    }
     if let Some(review) = &app.review {
         render_review(frame, review, area, app.review_scroll, app.capture.status());
     }
@@ -2526,7 +2741,7 @@ fn render(frame: &mut Frame, app: &App) {
 
 fn key_hints(section: Section, guide_active: bool) -> String {
     let mut hints: String = match section {
-        Section::Catalog => "/ search | : command | ↑/↓ select | Enter details | e examples | p preview | [/] page | g guide | Tab menu | q exit".into(),
+        Section::Catalog => "/ search | : command | ↑/↓ select | Enter details | S stage | W withdraw | i inspect | e examples | p preview | [/] page | g guide | Tab menu | q exit".into(),
         Section::SourceCatalogue => "↑/↓ select | Enter identify | PgUp/PgDn details | r reload | : command | Tab menu | ? help | q exit".into(),
         Section::Lineage => "/ search | : command | ↑/↓ select | PgUp/PgDn scroll | g guide | Tab menu | q exit".into(),
         #[cfg(feature = "agent-hosted")]
@@ -2952,11 +3167,11 @@ fn render_review(
     };
     frame.render_widget(Clear, popup);
     let rows = Layout::vertical([Constraint::Length(4), Constraint::Min(1)]).split(popup);
-    frame.render_widget(Paragraph::new(format!("y confirm | n deny | h assistant handle | PgUp/PgDn full details\nChanged state requires a fresh review. No approval survives restart.\n{capture_status}")).wrap(Wrap { trim: false }), rows[0]);
+    frame.render_widget(Paragraph::new(format!("y confirm | n deny | e edit choice | h ask assistant | PgUp/PgDn full details\nChanged state requires a fresh review. No approval survives restart.\n{capture_status}")).wrap(Wrap { trim: false }), rows[0]);
     frame.render_widget(
         Paragraph::new(sanitize_terminal_text(&format!(
             "Operation: {}\n{}",
-            review.operation_id(),
+            review.kind(),
             review.summary()
         )))
         .scroll((scroll, 0))
@@ -3034,6 +3249,7 @@ mod tests {
             protocol: "feam.catalog.v1".into(),
             entries: vec![
                 CatalogEntry {
+                    match_basis: vec![],
                     reference: "product://climate/observations".into(),
                     version: "v1".into(),
                     name: "Observations".into(),
@@ -3046,6 +3262,7 @@ mod tests {
                     quality: "production".into(),
                 },
                 CatalogEntry {
+                    match_basis: vec![],
                     reference: "product://climate/observations".into(),
                     version: "v2".into(),
                     name: "Observations".into(),
@@ -3510,7 +3727,7 @@ mod workflow_tests {
     #[test]
     fn restart_reconciles_lost_commit_result_without_replaying_write() {
         let (_temp, app) = fixture_app();
-        let prepared = prepare_publication(
+        let prepared = mesh_core::services::interactive_operations::prepare_publication(
             &app.options.project_root,
             serde_json::from_value(app.draft.clone().unwrap()).unwrap(),
         )
@@ -3542,12 +3759,10 @@ mod workflow_tests {
         );
         restarted.recover();
         settled(&mut restarted);
-        assert!(
-            restarted
-                .operations
-                .iter()
-                .any(|entry| entry.contains("Committed"))
-        );
+        assert!(restarted.operations.iter().any(|entry| {
+            serde_json::from_str::<serde_json::Value>(entry)
+                .is_ok_and(|v| v["state"] == "committed")
+        }));
         assert!(restarted.review.is_none());
         assert_eq!(std::fs::read(path).unwrap(), committed);
         assert_eq!(restarted.journal.pending().unwrap().len(), 1);

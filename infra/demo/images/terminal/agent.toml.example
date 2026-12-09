@@ -17,3 +17,6 @@ max_output_tokens = 1024
 allowed_providers = ["deepinfra/fp8"]
 allow_provider_fallbacks = false
 reasoning_enabled = false
+
+# Declared scientific metadata may be sent; local rows/pixels and private fields stay local.
+allowed_metadata_fields = ["name", "description", "intended_use", "limitations", "usage_policy", "lineage", "owner_team", "table", "raster", "quality_evidence"]

@@ -16,6 +16,9 @@ use mesh_core::services::interactive_operations::{
     PreparedPublication, PreparedStage, PreparedWithdrawal, prepare_stage, prepare_withdrawal,
 };
 
+use crate::session::{LocalAction, TaskState};
+use mesh_core::services::scientific::{self, Inspection, ProductSelection};
+
 use crate::provider::{ProviderToolCall, ToolSchema};
 
 pub const AGENT_TOOLS_PROTOCOL_VERSION: &str = "feam.agent.tools.v1";
@@ -24,6 +27,9 @@ pub type ToolProposal = ProviderToolCall;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ToolExecution {
+    LocalAction {
+        action: Box<LocalAction>,
+    },
     Clarification {
         question: String,
         choices: Vec<String>,
@@ -50,6 +56,9 @@ pub enum ToolExecution {
 impl ToolExecution {
     pub fn model_summary(&self) -> serde_json::Value {
         match self {
+            Self::LocalAction { action } => {
+                serde_json::json!({"status":"awaiting_local_input","request":action})
+            }
             Self::Clarification { question, choices } => {
                 serde_json::json!({"status":"clarification_required","question":question,"choices":choices})
             }
@@ -87,6 +96,7 @@ pub enum ConfirmableOperation {
 }
 
 pub struct ToolExecutor {
+    pub task: TaskState,
     project_root: PathBuf,
     prepared: BTreeMap<String, ConfirmableOperation>,
     provider_call_ids: BTreeSet<String>,
@@ -97,6 +107,7 @@ pub struct ToolExecutor {
 impl ToolExecutor {
     pub fn new(project_root: impl Into<PathBuf>) -> Self {
         Self {
+            task: TaskState::default(),
             project_root: project_root.into(),
             prepared: BTreeMap::new(),
             provider_call_ids: BTreeSet::new(),
@@ -111,6 +122,7 @@ impl ToolExecutor {
 
     pub fn reset_project(&mut self, project_root: impl Into<PathBuf>) {
         self.project_root = project_root.into();
+        self.task = TaskState::default();
         self.prepared.clear();
         self.provider_call_ids.clear();
         self.drafts.clear();
@@ -158,7 +170,6 @@ impl ToolExecutor {
 
     pub fn invalidate_handles(&mut self) {
         self.prepared.clear();
-        self.drafts.clear();
         self.integrity_consent.clear();
     }
     pub fn register_operation(&mut self, operation: ConfirmableOperation) -> String {
@@ -184,7 +195,7 @@ impl ToolExecutor {
         self.integrity_consent.insert((reference, version));
     }
     pub fn local_handles(&self) -> serde_json::Value {
-        serde_json::json!({"operations":self.prepared.iter().map(|(id,op)| serde_json::json!({"handle":id,"summary":review_summary(op)})).collect::<Vec<_>>(),"drafts":self.drafts.keys().collect::<Vec<_>>()})
+        serde_json::json!({"task":self.task.summary(), "current_draft":self.drafts.get("selected-draft"), "operations":self.prepared.iter().map(|(id,op)| serde_json::json!({"handle":id,"summary":review_summary(op)})).collect::<Vec<_>>(),"drafts":self.drafts.keys().collect::<Vec<_>>()})
     }
 
     /// Transfers a prepared mutation to the local confirmation controller. A
@@ -232,6 +243,11 @@ impl ToolExecutor {
                 }
             }
             "catalog.search" => self.catalog_search(proposal.arguments),
+            "session.select" | "product.compare" | "data.inspect" | "product.example"
+            | "workflow.stage" | "workflow.withdraw" | "publication.start"
+            | "publication.review" | "operation.status" => {
+                self.workflow(&proposal.name, proposal.arguments)
+            }
             "product.inspect" => self.product_inspect(proposal.arguments, false),
             "product.resolve" => self.product_inspect(proposal.arguments, true),
             "peers.status" => self.peers_status(proposal.arguments),
@@ -247,7 +263,10 @@ impl ToolExecutor {
         }
     }
 
-    fn catalog_search(&self, arguments: serde_json::Value) -> ToolExecution {
+    fn catalog_search(&mut self, mut arguments: serde_json::Value) -> ToolExecution {
+        if let Some(object) = arguments.as_object_mut() {
+            object.entry("limit").or_insert(serde_json::json!(10));
+        }
         let query: CatalogQuery = match parse(arguments) {
             Ok(query) => query,
             Err(error) => return error,
@@ -256,11 +275,24 @@ impl ToolExecutor {
             Ok(project) => project,
             Err(error) => return peer_error(error),
         };
+        let query_cursor = query.cursor.is_some();
         match query_catalog(&project, query) {
-            Ok(page) => read(
-                "catalog.search",
-                serde_json::to_value(page).expect("catalog page serializes"),
-            ),
+            Ok(page) => {
+                if query_cursor {
+                    self.task.candidates.extend(page.entries.clone());
+                    self.task.candidates.truncate(100);
+                } else {
+                    self.task.candidates = page.entries.clone();
+                }
+                self.task.coverage = serde_json::to_value(&page.coverage).unwrap();
+                let mut result = serde_json::to_value(&page).unwrap();
+                result["complete"] =
+                    serde_json::json!(page.coverage.iter().all(|p| p.available) && !page.truncated);
+                result["match_basis"] = serde_json::json!(
+                    "catalog text and explicit filters; interpret scientific fitness from exact-version evidence"
+                );
+                read("catalog.search", result)
+            }
             Err(error) => peer_error(error),
         }
     }
@@ -291,14 +323,20 @@ impl ToolExecutor {
             None,
             resolving && args.verify_integrity,
         ) {
-            Ok(product) => read(
-                if resolving {
-                    "product.resolve"
-                } else {
-                    "product.inspect"
-                },
-                permitted_product_summary(&product),
-            ),
+            Ok(product) => {
+                self.task.selected = vec![ProductSelection {
+                    reference: args.reference,
+                    version: args.version,
+                }];
+                read(
+                    if resolving {
+                        "product.resolve"
+                    } else {
+                        "product.inspect"
+                    },
+                    permitted_product_summary(&product),
+                )
+            }
             Err(error) => peer_error(error),
         }
     }
@@ -378,6 +416,7 @@ impl ToolExecutor {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Patch {
+            #[serde(default = "selected_draft")]
             handle: String,
             patch: serde_json::Map<String, serde_json::Value>,
         }
@@ -415,6 +454,9 @@ impl ToolExecutor {
             }
             draft[key] = value;
         }
+        self.drafts.insert(args.handle.clone(), draft.clone());
+        self.prepared
+            .retain(|_, op| !matches!(op, ConfirmableOperation::Publication(_)));
         ToolExecution::DraftPatch {
             handle: args.handle,
             draft,
@@ -448,6 +490,152 @@ impl ToolExecutor {
             tool: tool.into(),
             operation_id: args.handle,
             review: review_summary(operation),
+        }
+    }
+}
+
+impl ToolExecutor {
+    pub fn record_local_result(&mut self, result: serde_json::Value) {
+        self.task.remember(result);
+    }
+    pub fn current_draft(&self) -> Option<&serde_json::Value> {
+        self.drafts.get("selected-draft")
+    }
+    fn single_selection(&self) -> Result<ProductSelection, ToolExecution> {
+        if self.task.selected.len() == 1 {
+            return Ok(self.task.selected[0].clone());
+        }
+        Err(ToolExecution::Clarification {
+            question: "Which exact dataset version should I use?".into(),
+            choices: self
+                .task
+                .candidates
+                .iter()
+                .take(10)
+                .map(|c| format!("{} ({})", c.name, c.version))
+                .collect(),
+        })
+    }
+    fn workflow(&mut self, name: &str, arguments: serde_json::Value) -> ToolExecution {
+        #[derive(Deserialize, Default)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            #[serde(default)]
+            selections: Option<Vec<ProductSelection>>,
+            #[serde(default)]
+            inspection: Option<Inspection>,
+            #[serde(default)]
+            kind: Option<String>,
+            #[serde(default)]
+            recover: bool,
+        }
+        let allowed: &[&str] = match name {
+            "session.select" | "product.compare" => &["selections"],
+            "data.inspect" => &["inspection"],
+            "publication.start" => &["kind"],
+            "operation.status" => &["recover"],
+            _ => &[],
+        };
+        if arguments
+            .as_object()
+            .is_none_or(|m| m.keys().any(|k| !allowed.contains(&k.as_str())))
+        {
+            return rejected("bad_arguments", "arguments do not match this workflow");
+        }
+        if name == "session.select" && arguments.get("selections").is_none() {
+            return rejected("bad_arguments", "selections required");
+        }
+        let args: Args = match parse(arguments) {
+            Ok(a) => a,
+            Err(e) => return e,
+        };
+        if let Some(selections) = args.selections {
+            if !(1..=4).contains(&selections.len()) {
+                return rejected("bad_arguments", "select one to four exact versions");
+            }
+            for s in &selections {
+                if !self
+                    .task
+                    .candidates
+                    .iter()
+                    .any(|c| c.reference == s.reference && c.version == s.version)
+                    && !self.task.selected.contains(s)
+                {
+                    return rejected(
+                        "unknown_selection",
+                        "search or inspect the exact version first",
+                    );
+                }
+            }
+            self.task.selected = selections;
+        }
+        let local = |action| ToolExecution::LocalAction {
+            action: Box::new(action),
+        };
+        match name {
+            "session.select" => read(name, serde_json::json!({"selected":self.task.selected})),
+            "product.compare" => match Project::open(&self.project_root)
+                .and_then(|p| scientific::compare(&p, &self.task.selected))
+            {
+                Ok(r) => {
+                    self.task.remember(r.clone());
+                    read(name, r)
+                }
+                Err(e) => peer_error(e),
+            },
+            "publication.start" => {
+                if self.current_draft().is_some() {
+                    read(
+                        name,
+                        serde_json::json!({"current_draft":self.current_draft(),"status":"draft_retained"}),
+                    )
+                } else {
+                    local(LocalAction::ChooseDraft {
+                        kind: args
+                            .kind
+                            .filter(|k| ["table", "raster"].contains(&k.as_str()))
+                            .unwrap_or("table".into()),
+                    })
+                }
+            }
+            "publication.review" => local(LocalAction::ReviewDraft),
+            "operation.status" => {
+                if args.recover {
+                    local(LocalAction::Recover)
+                } else {
+                    read(
+                        name,
+                        serde_json::json!({"completed_results":self.task.results}),
+                    )
+                }
+            }
+            _ => {
+                let selection = match self.single_selection() {
+                    Ok(s) => s,
+                    Err(e) => return e,
+                };
+                match name {
+                    "workflow.stage" => local(LocalAction::Stage { selection }),
+                    "workflow.withdraw" => local(LocalAction::Withdraw { selection }),
+                    "data.inspect" => match args.inspection {
+                        Some(inspection) => local(LocalAction::Inspect {
+                            selection,
+                            inspection,
+                        }),
+                        None => rejected("bad_arguments", "inspection required"),
+                    },
+                    "product.example" => match Project::open(&self.project_root)
+                        .and_then(|p| scientific::example(&p, &selection))
+                    {
+                        Ok(r) => {
+                            self.task.remember(r.clone());
+                            read(name, r)
+                        }
+                        Err(e) => peer_error(e),
+                    },
+                    _ => rejected("unknown_tool", "unsupported workflow"),
+                }
+            }
         }
     }
 }
@@ -496,24 +684,13 @@ fn peer_error(error: mesh_core::peer::PeerError) -> ToolExecution {
 }
 
 fn permitted_product_summary(product: &mesh_core::peer::ResolvedProduct) -> serde_json::Value {
-    serde_json::json!({
-        "reference": format!("product://{}/{}", product.namespace, product.product_id),
-        "version": product.version,
-        "manifest_revision": product.manifest_revision,
-        "data_kind": product.data_kind,
-        "data_format": product.data_format,
-        "description": product.description,
-        "limitations": product.limitations,
-        "usage_policy": product.usage_policy,
-        "classification": product.classification,
-        "quality": product.quality,
-        "lineage": product.lineage,
-        "assets": product.assets.iter().map(|asset| serde_json::json!({
-            "id": asset.id, "role": asset.role, "media_type": asset.media_type, "size": asset.size
-        })).collect::<Vec<_>>(),
-        "freshness": product.freshness,
-        "integrity_verified": product.integrity_verified,
-    })
+    let mut value = scientific::evidence(product);
+    value["integrity_verified"] = serde_json::json!(product.integrity_verified);
+    value["freshness"] = serde_json::json!(product.freshness);
+    value
+}
+fn selected_draft() -> String {
+    "selected-draft".into()
 }
 
 fn review_summary(operation: &ConfirmableOperation) -> serde_json::Value {
@@ -554,7 +731,7 @@ pub fn tool_schemas() -> Vec<ToolSchema> {
             "type": "object", "properties": properties, "required": required, "additionalProperties": false
         })
     };
-    vec![
+    let mut schemas = vec![
         ToolSchema {
             name: "user.clarify".into(),
             description: "Ask the local user to choose a missing product, exact version, destination, draft or scientific fact. Use this for ambiguous requests instead of guessing. Ends the turn awaiting a user response.".into(),
@@ -605,7 +782,7 @@ pub fn tool_schemas() -> Vec<ToolSchema> {
         ToolSchema {
             name: "publication.validate".into(),
             description: "Propose bounded scientific/policy edits to a locally selected draft. Returns the patch for local inspection/validation consent; does not publish or select assets. Use only user-supplied scientific facts.".into(),
-            parameters: object(serde_json::json!({"handle":{"type":"string"},"patch":publication_patch_schema()}), vec!["handle","patch"]),
+            parameters: object(serde_json::json!({"handle":{"type":"string"},"patch":publication_patch_schema()}), vec!["patch"]),
         },
         ToolSchema {
             name: "publication.publish".into(),
@@ -637,7 +814,9 @@ pub fn tool_schemas() -> Vec<ToolSchema> {
                 vec!["handle"],
             ),
         },
-    ]
+    ];
+    schemas.extend(crate::session::schemas());
+    schemas
 }
 
 fn publication_patch_schema() -> serde_json::Value {

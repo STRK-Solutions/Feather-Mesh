@@ -137,6 +137,7 @@ impl<P: ModelProvider> AgentHarness<P> {
             self.pending_review = Some((expected, call_id));
             return Err("Review operation ID mismatch".into());
         }
+        self.executor.record_local_result(outcome.clone());
         let permitted = crate::disclosure::tool_summary(&outcome, &self.profile);
         self.messages.push(ModelMessage {
             role: "tool".into(),
@@ -193,38 +194,7 @@ impl<P: ModelProvider> AgentHarness<P> {
         if !user_text.is_empty() {
             self.messages.push(message("user", user_text));
         }
-        self.messages.retain(|m| {
-            !(m.role == "system"
-                && m.content
-                    .as_str()
-                    .is_some_and(|s| s.starts_with("Locally selected handles for this session: ")))
-        });
-        let handles =
-            crate::disclosure::tool_summary(&self.executor.local_handles(), &self.profile);
-        if handles["operations"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-            || handles["drafts"].as_array().is_some_and(|a| !a.is_empty())
-        {
-            let instructions = self.messages[0]
-                .content
-                .as_str()
-                .unwrap_or_default()
-                .split("\n\nLocally selected handles for this session: ")
-                .next()
-                .unwrap_or_default();
-            self.messages[0].content = serde_json::Value::String(format!(
-                "{instructions}\n\nLocally selected handles for this session: {handles}"
-            ));
-        } else if let Some(instructions) = self.messages[0].content.as_str() {
-            self.messages[0].content = serde_json::Value::String(
-                instructions
-                    .split("\n\nLocally selected handles for this session: ")
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned(),
-            );
-        }
+        self.refresh_task_context();
         let mut run = AgentRun {
             state: AgentRunState::Complete,
             text: String::new(),
@@ -452,7 +422,9 @@ impl<P: ModelProvider> AgentHarness<P> {
                 };
                 let patch = matches!(
                     execution,
-                    ToolExecution::DraftPatch { .. } | ToolExecution::Clarification { .. }
+                    ToolExecution::DraftPatch { .. }
+                        | ToolExecution::Clarification { .. }
+                        | ToolExecution::LocalAction { .. }
                 );
                 if matches!(execution, ToolExecution::Rejected { .. }) {
                     repairs += 1;
@@ -493,7 +465,25 @@ impl<P: ModelProvider> AgentHarness<P> {
             }
         }
     }
+    fn refresh_task_context(&mut self) {
+        if self.messages.is_empty() {
+            return;
+        }
+        let base = self.messages[0]
+            .content
+            .as_str()
+            .unwrap_or_default()
+            .split("\n\nStructured local task state: ")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let state = crate::disclosure::tool_summary(&self.executor.local_handles(), &self.profile);
+        self.messages[0].content = serde_json::Value::String(format!(
+            "{base}\n\nStructured local task state: {state}\nUse current candidate positions/names and selected exact versions for ordinary references. Internal handles are never user input. Distinguish manifest declarations, local observations, calculations, interpretation, missing, restricted, and not_checked evidence. Do not infer missing scientific facts. Use workflow.stage or workflow.withdraw to open local pickers, publication.start for assets/drafts, data.inspect for bounded reads. Completed results survive chat compaction. Only local authoritative outcomes establish a mutation."
+        ));
+    }
     fn bounded_request(&mut self, guided: bool) -> Result<ModelRequest, ProviderError> {
+        self.refresh_task_context();
         loop {
             let request = ModelRequest {
                 messages: self.messages.clone(),
@@ -512,7 +502,7 @@ impl<P: ModelProvider> AgentHarness<P> {
                         .filter(|(_, m)| m.role == "user")
                         .map(|(i, _)| i)
                         .collect();
-                    if turns.len() <= 2 {
+                    if turns.len() <= 1 {
                         return Err(error);
                     }
                     self.messages.drain(1..turns[1]);

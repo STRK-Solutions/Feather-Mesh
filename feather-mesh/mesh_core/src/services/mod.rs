@@ -12,3 +12,5 @@ pub use registry_service::{
 pub use requests::{
     CreateDataProductRequest, CreateDataProductVersionRequest, CreateLineageDependencyRequest,
 };
+
+pub mod scientific;

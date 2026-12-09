@@ -35,10 +35,24 @@ image = ROOT/'infra/demo/images/terminal'
 for source in image.iterdir():
     if source.is_file():
         shutil.copy2(source, a.output/source.name)
+catalogue = ROOT / "web_demo/catalogue/aafc"
+packaged_catalogue = a.output / "feather-mesh/catalogue/aafc"
+packaged_catalogue.mkdir(parents=True)
+for name in ("catalogue.json", "agroclimate.manifest.json", "calms.manifest.json", "nasdi.manifest.json"):
+    shutil.copy2(catalogue / name, packaged_catalogue / name)
 for name in expected:
     shutil.copy2(getattr(a, name.replace('-', '_')), a.output/name)
 (a.output/'binary.sha256').write_text(''.join(f'{v}  {k}\n' for k,v in expected.items()))
 for name in ['python_sdk','scripts','mesh_core/tests/data']:
     shutil.copytree(ROOT/'feather-mesh'/name, a.output/'feather-mesh'/name,
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store', '.venv', 'build', 'dist', '*.egg-info'))
+# The host context stays private, but the copied, reviewed source is public
+# image content. Intermediate parents created under umask 077 must still be
+# traversable by the unprivileged participant after Docker COPY.
+workspace = a.output/'feather-mesh'
+for path in [workspace, *workspace.rglob('*')]:
+    if path.is_dir():
+        path.chmod(path.stat().st_mode | 0o555)
+    elif path.is_file():
+        path.chmod(path.stat().st_mode | 0o444)
 print('created reviewed native Linux terminal build context')

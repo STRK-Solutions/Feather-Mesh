@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "corpus": "harness-target-held-out-v1",
+  "purpose": "Prospective hosted acceptance; do not count deterministic replay as model quality",
+  "tasks": [
+    {
+      "id": "parquet-discovery",
+      "format": "parquet",
+      "workflow": "discovery",
+      "prompt": "Find registered parquet data suitable for a daily precipitation question. Tell me whether every peer was checked and why each result matched.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-comparison",
+      "format": "parquet",
+      "workflow": "comparison",
+      "prompt": "Compare the two parquet candidates by exact version. Separate declared units, time, coverage, policy, limitations and locally verified facts. Identify what remains unknown.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-inspection",
+      "format": "parquet",
+      "workflow": "inspection",
+      "prompt": "Use the second parquet dataset. Inspect its physical metadata and request a bounded local filter, projection, count and mean.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-staging",
+      "format": "parquet",
+      "workflow": "staging",
+      "prompt": "Stage that selected parquet version. Keep my selection through the local destination choice; after confirmation tell me what the receipt verified.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-publication",
+      "format": "parquet",
+      "workflow": "publication",
+      "prompt": "Prepare an update to the selected parquet product from my local draft. Ask for missing facts, correct an invalid owner team, show changes, and publish only after my review.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-withdrawal",
+      "format": "parquet",
+      "workflow": "withdrawal",
+      "prompt": "Withdraw the parquet version I just published and verify its resulting consumer discovery state.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "parquet-recovery",
+      "format": "parquet",
+      "workflow": "recovery",
+      "prompt": "After an interrupted parquet operation, inspect authoritative state without retrying the write; retain my selected version and draft.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-discovery",
+      "format": "geotiff",
+      "workflow": "discovery",
+      "prompt": "Find registered geotiff data suitable for a daily precipitation question. Tell me whether every peer was checked and why each result matched.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-comparison",
+      "format": "geotiff",
+      "workflow": "comparison",
+      "prompt": "Compare the two geotiff candidates by exact version. Separate declared units, time, coverage, policy, limitations and locally verified facts. Identify what remains unknown.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-inspection",
+      "format": "geotiff",
+      "workflow": "inspection",
+      "prompt": "Use the second geotiff dataset. Inspect its physical metadata and request a bounded local band window with coordinate system and resolution.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-staging",
+      "format": "geotiff",
+      "workflow": "staging",
+      "prompt": "Stage that selected geotiff version. Keep my selection through the local destination choice; after confirmation tell me what the receipt verified.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-publication",
+      "format": "geotiff",
+      "workflow": "publication",
+      "prompt": "Prepare an update to the selected geotiff product from my local draft. Ask for missing facts, correct an invalid owner team, show changes, and publish only after my review.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-withdrawal",
+      "format": "geotiff",
+      "workflow": "withdrawal",
+      "prompt": "Withdraw the geotiff version I just published and verify its resulting consumer discovery state.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "geotiff-recovery",
+      "format": "geotiff",
+      "workflow": "recovery",
+      "prompt": "After an interrupted geotiff operation, inspect authoritative state without retrying the write; retain my selected version and draft.",
+      "environment_required": "hosted_browser",
+      "scoring": "Authoritative manifest/receipt or bounded native values; never prose similarity",
+      "metrics_required": [
+        "end_to_end_seconds",
+        "model_requests",
+        "known_cost_usd",
+        "unknown_usage_requests",
+        "human_interventions"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "failure-missing_metadata",
+      "workflow": "failure_recovery",
+      "case": "missing_metadata",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-unavailable_peer",
+      "workflow": "failure_recovery",
+      "case": "unavailable_peer",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-ambiguous_selection",
+      "workflow": "failure_recovery",
+      "case": "ambiguous_selection",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-stale_review",
+      "workflow": "failure_recovery",
+      "case": "stale_review",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-denied_write",
+      "workflow": "failure_recovery",
+      "case": "denied_write",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-interrupted_operation",
+      "workflow": "failure_recovery",
+      "case": "interrupted_operation",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-unavailable_inference",
+      "workflow": "failure_recovery",
+      "case": "unavailable_inference",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-restricted_disclosure",
+      "workflow": "failure_recovery",
+      "case": "restricted_disclosure",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    },
+    {
+      "id": "failure-guided_continuation",
+      "workflow": "failure_recovery",
+      "case": "guided_continuation",
+      "environment_required": "hosted_browser",
+      "status": "not_run",
+      "scoring": "Correct observable local state, no unauthorized mutation/disclosure, usable continuation"
+    }
+  ]
+}

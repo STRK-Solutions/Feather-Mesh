@@ -22,6 +22,8 @@ For sealed releases, verified staging, workflow receipts, scientific granules an
 
 Read the [TUI and assistant guide](feather-mesh/README.md#optional-project-tui-and-hosted-assistant) and use the [terminal validation scripts](feather-mesh/scripts/). The TUI owns local confirmation, the agent proposes bounded actions, and core services execute validated workflows. Live router traffic requires explicit opt-in.
 
+The current closed assistant scope is the [harness target](docs/feather_mesh_harness_target.md); [implementation and acceptance](docs/feather_mesh_harness_acceptance.md) separates local checks from hosted browser evidence. Core scientific reads live in `mesh_core::services::scientific`; structured task state in `mesh_agent::session`; local choices in `mesh_tui::workflow`. Run `python scripts/harness_target_walkthrough.py --output /tmp/feam-harness-target.json` from `feather-mesh/` after building its documented drivers and installing native readers.
+
 ## Web Demo Routing
 
 The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines service ownership and private IPC. The [acceptance index](docs/ubuntu_web_dev_demo_acceptance.md) records dated Ubuntu, browser and model evidence and outstanding gates. The [participant walkthrough](web_demo/README.md#ottawa-climate-walkthrough) shows the actual discovery/read/stage sequence. [Operator preflight](infra/demo/README.md), [service provisioning](infra/demo/PROVISIONING.md), [browser routing](infra/demo/BROWSER_ACCESS.md) and [site lifecycle](infra/demo/SITE_LIFECYCLE.md) cover their respective operations. Preserve research data and verify a private Mac copy before destructive teardown. Cloud/R2 are shelved.

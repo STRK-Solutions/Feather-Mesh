@@ -47,6 +47,8 @@ pub struct CatalogQuery {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogEntry {
+    #[serde(default)]
+    pub match_basis: Vec<String>,
     pub reference: String,
     pub version: String,
     pub name: String,
@@ -127,7 +129,45 @@ pub fn query_catalog(project: &Project, query: CatalogQuery) -> PeerResult<Catal
             {
                 continue;
             }
+            let mut match_basis = Vec::new();
+            if let Some(needle) = needle.as_deref() {
+                for (field, value) in [
+                    (
+                        "identity",
+                        format!(
+                            "{namespace} {} {} {}",
+                            product.id, product.name, version.version
+                        ),
+                    ),
+                    ("description", version.description.clone()),
+                    ("intended_use", version.intended_use.clone()),
+                    ("limitations", version.limitations.clone()),
+                    ("owner_team", version.owner_team.clone()),
+                    ("table", serde_json::to_string(&version.table)?),
+                    ("raster", serde_json::to_string(&version.raster)?),
+                ] {
+                    if value.to_ascii_lowercase().contains(needle) {
+                        match_basis.push(field.into());
+                    }
+                }
+            }
+            for (field, active) in [
+                ("namespace", query.namespace.is_some()),
+                ("data_kind", query.data_kind.is_some()),
+                ("data_format", query.data_format.is_some()),
+                ("quality", query.quality.is_some()),
+                ("classification", query.classification.is_some()),
+                ("owner_team", query.owner_team.is_some()),
+            ] {
+                if active {
+                    match_basis.push(field.into());
+                }
+            }
+            if match_basis.is_empty() {
+                match_basis.push("registered active version; no text or metadata filters".into());
+            }
             matches.push(CatalogEntry {
+                match_basis,
                 reference: reference(&namespace, &product.id),
                 version: version.version,
                 name: product.name.clone(),
@@ -212,8 +252,14 @@ pub(crate) fn matches_query(
     }
     needle.is_none_or(|needle| {
         format!(
-            "{namespace} {product_id} {name} {} {} {}",
-            version.version, version.description, version.owner_team
+            "{namespace} {product_id} {name} {} {} {} {} {} {} {}",
+            version.version,
+            version.description,
+            version.owner_team,
+            version.intended_use,
+            version.limitations,
+            serde_json::to_string(&version.table).unwrap_or_default(),
+            serde_json::to_string(&version.raster).unwrap_or_default()
         )
         .to_ascii_lowercase()
         .contains(needle)

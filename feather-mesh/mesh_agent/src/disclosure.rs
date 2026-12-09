@@ -16,9 +16,7 @@ pub fn redact(text: &str, secret: Option<&str>) -> String {
             let token = part.trim();
             let suffix = &part[part.trim_end().len()..];
             let stripped = token.trim_start_matches(['"', '\'', '(', '[', '{']);
-            if (stripped.contains('/')
-                && !stripped.starts_with("product://")
-                && !stripped.starts_with("feam."))
+            if (stripped.contains('/') && !safe_slash_token(stripped))
                 || stripped.starts_with('~')
                 || stripped.contains(":\\")
                 || stripped.starts_with("sk-")
@@ -33,6 +31,36 @@ pub fn redact(text: &str, secret: Option<&str>) -> String {
             }
         })
         .collect()
+}
+
+/// Exact syntax/units are not filesystem paths. This is intentionally narrow
+/// for free text; typed private fields are excluded independently below.
+fn safe_slash_token(token: &str) -> bool {
+    let token = token.trim_matches(['"', '\'', ',', '.', ')', ']', '}', '`', ':']);
+    token.starts_with("product://")
+        || token.starts_with("feam.")
+        || [
+            "mm/day",
+            "mm/d",
+            "m/s",
+            "m/s2",
+            "kg/m2",
+            "kg/m^2",
+            "W/m2",
+            "degrees_C/day",
+            "application/vnd.apache.parquet",
+            "image/tiff",
+            "/description",
+            "/assets",
+            "/table",
+            "/raster",
+            "/column_units",
+            "/column_meanings",
+            "/limitations",
+            "/usage_policy",
+            "/version",
+        ]
+        .contains(&token)
 }
 
 /// Free-form metadata requires explicit field permission. Paths, contact,
@@ -89,27 +117,135 @@ pub fn tool_summary(value: &Value, profile: &AgentProfile) -> Value {
         "cost_usd",
         "missing_fields",
     ];
-    fn walk(value: &Value, profile: &AgentProfile) -> Value {
+    const META: &[&str] = &[
+        "description",
+        "intended_use",
+        "limitations",
+        "usage_policy",
+        "lineage",
+        "owner_team",
+        "table",
+        "raster",
+        "quality_evidence",
+    ];
+    const EXTRA: &[&str] = &[
+        "name",
+        "task",
+        "current_draft",
+        "candidates",
+        "selected",
+        "position",
+        "completed_results",
+        "complete",
+        "match_basis",
+        "source",
+        "provenance",
+        "scientific_meanings_units_time_policy_lineage_limitations",
+        "physical_schema_grid_dimensions",
+        "current_bytes",
+        "candidate_count",
+        "scope",
+        "products",
+        "mismatches",
+        "availability",
+        "request",
+        "action",
+        "selection",
+        "inspection",
+        "operation",
+        "column",
+        "columns",
+        "filter",
+        "op",
+        "value",
+        "aggregate",
+        "aggregate_column",
+        "limit",
+        "asset",
+        "band",
+        "x",
+        "y",
+        "width",
+        "height",
+        "recover",
+        "schema_version",
+        "product_id",
+        "missing_fields",
+        "local_inspection",
+        "status",
+        "error_kind",
+        "delivered",
+        "observed_sha256",
+        "verification",
+        "copied_at",
+    ];
+    const PRIVATE: &[&str] = &[
+        "path",
+        "project_root",
+        "project_access_path",
+        "output_path",
+        "destination",
+        "receipt_path",
+        "code",
+        "contact",
+        "producer",
+        "reason",
+        "message",
+        "canonical_root",
+    ];
+    fn walk(value: &Value, profile: &AgentProfile, admitted: bool) -> Value {
         match value {
-            Value::Object(map) => Value::Object(
-                map.iter()
-                    .filter(|(k, _)| {
-                        STRUCTURAL.contains(&k.as_str())
-                            || profile.allowed_metadata_fields.contains(k)
-                    })
-                    .map(|(k, v)| (k.clone(), walk(v, profile)))
+            Value::Object(map) => {
+                if map
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| ["local_inspection", "calculation"].contains(&s))
+                    && !profile
+                        .allowed_metadata_fields
+                        .iter()
+                        .any(|s| s == "local_observations")
+                {
+                    let mut result = serde_json::Map::new();
+                    for k in [
+                        "reference",
+                        "version",
+                        "manifest_revision",
+                        "source",
+                        "observed_at",
+                    ] {
+                        if let Some(v) = map.get(k) {
+                            result.insert(k.into(), walk(v, profile, false));
+                        }
+                    }
+                    result.insert("availability".into(), Value::String("restricted".into()));
+                    return Value::Object(result);
+                }
+                Value::Object(map.iter().filter_map(|(k,v)| {
+                    if PRIVATE.contains(&k.as_str()) { return None; }
+                    let metadata = META.contains(&k.as_str());
+                    if metadata && !profile.allowed_metadata_fields.contains(k) {
+                        return Some((k.clone(),serde_json::json!({"availability":if v.is_null() || v.as_str().is_some_and(str::is_empty) {"missing"} else {"restricted"}})));
+                    }
+                    if admitted || metadata || STRUCTURAL.contains(&k.as_str()) || EXTRA.contains(&k.as_str()) {
+                        let dynamic = admitted || metadata || (k == "result" && profile.allowed_metadata_fields.iter().any(|s|s=="local_observations"));
+                        Some((redact(k,None),walk(v,profile,dynamic)))
+                    } else { None }
+                }).collect())
+            }
+            Value::Array(values) => Value::Array(
+                values
+                    .iter()
+                    .take(100)
+                    .map(|v| walk(v, profile, admitted))
                     .collect(),
             ),
-            Value::Array(values) => {
-                Value::Array(values.iter().take(100).map(|v| walk(v, profile)).collect())
-            }
             Value::String(text) => {
-                Value::String(redact(&text.chars().take(1024).collect::<String>(), None))
+                Value::String(redact(&text.chars().take(2048).collect::<String>(), None))
             }
             other => other.clone(),
         }
     }
-    walk(value, profile)
+    walk(value, profile, false)
 }
 
 pub fn outbound(
