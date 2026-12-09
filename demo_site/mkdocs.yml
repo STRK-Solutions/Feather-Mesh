@@ -5,9 +5,11 @@ site_dir: site
 
 theme:
   name: material
+  font: false
   features:
     - navigation.sections
     - content.code.copy
+    - search.share
   palette:
     - scheme: default
       primary: indigo

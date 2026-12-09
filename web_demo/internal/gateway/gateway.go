@@ -42,6 +42,7 @@ type Validator interface {
 	Validate(context.Context, string, string) (auth.Claims, error)
 }
 type Gateway struct {
+	docsDir   string
 	Config    Config
 	Store     *control.Store
 	Validator Validator
@@ -61,7 +62,7 @@ func New(c Config, s *control.Store, v Validator) (*Gateway, error) {
 			return nil, errors.New("invalid host/audience")
 		}
 	}
-	g := &Gateway{Config: c, Store: s, Validator: v, active: map[string]int{}}
+	g := &Gateway{docsDir: currentDocs, Config: c, Store: s, Validator: v, active: map[string]int{}}
 	_, e := rand.Read(g.secret[:])
 	return g, e
 }
@@ -92,6 +93,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Host != g.Config.AdminHost && r.Host != g.Config.PortalHost {
 		g.terminal(w, r, a, claims)
+		return
+	}
+	if r.Host == g.Config.PortalHost && (r.URL.Path == "/docs" || strings.HasPrefix(r.URL.Path, "/docs/")) {
+		g.documentation(w, r)
 		return
 	}
 	if r.URL.RawQuery != "" || r.URL.RawPath != "" {
