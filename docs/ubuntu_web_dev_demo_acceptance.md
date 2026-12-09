@@ -119,6 +119,8 @@ The operator installed the verified main-branch documentation artifact and resta
 
 The bundle included 29 canonical guides and four downloads. The build checked rendered links, fragments and the per-file inventory. Chromium tested dashboard navigation, the Ottawa deep link, SDK search, the PDF and mobile navigation through the real gateway handler with a synthetic stopped-workspace participant. On the live portal, signed-out requests for the docs home, SDK page and PDF each returned a Cloudflare Access challenge. The publisher verified the artifact and file hashes on Ubuntu. Developers select each release explicitly over SSH. [Documentation and operator commands](../demo_site/README.md)
 
+The participant confirmed opening the live portal with a stopped workspace, searching for **Polars**, and opening the Python SDK guide. A change confined to two canonical Markdown files outside `demo_site/` triggered a new build. A maintainer also requested a full rebuild of the same `ab2a9f6` revision. The operator deployed both artifacts in order. The gateway identity read and verified all 88 installed files, including the updated guide and search index. Concurrent publication, interrupted transfer, rollback and resume passed in a separate temporary release store on Ubuntu. [Documentation push](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/48395048806) · [Manual rebuild](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/48395099598)
+
 ## Open and deferred delivery gates
 
 | Gate | Recorded outcome or evidence still needed |
