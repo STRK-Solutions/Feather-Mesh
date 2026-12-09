@@ -10,7 +10,8 @@
       "feather-mesh/README.md": "cli",
       "feather-mesh/python_sdk/README.md": "python",
       "docs/data_access_contract.md": "contracts/peer-access",
-      "docs/releases/v0.2.0.md": "releases/v0.2.0"
+      "docs/releases/v0.2.0.md": "releases/v0.2.0",
+      "docs/feather_mesh_harness_target.md": "assistant/scope"
     },
     "HPC": {
       "infra/hpc/README.md": "hpc/install",
@@ -28,7 +29,8 @@
       "infra/demo/BROWSER_ACCESS.md": "operations/browser",
       "infra/demo/PROVISIONING.md": "operations/provisioning",
       "infra/demo/SITE_LIFECYCLE.md": "operations/lifecycle",
-      "infra/demo/terraform/README.md": "operations/terraform"
+      "infra/demo/terraform/README.md": "operations/terraform",
+      "docs/feather_mesh_harness_acceptance.md": "assistant/verification"
     },
     "Contribute": {
       "AGENTS.md": "contribute/agent-guide",

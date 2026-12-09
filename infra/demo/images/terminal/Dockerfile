@@ -1,7 +1,7 @@
 # The build context is produced by build_terminal_context.py, never a home tree.
 FROM ubuntu:24.04@sha256:496754492fb28b4d3049432f2ca787449331e23fb14f0dd3fffea86bf5a93eb4
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3=3.12.3-0ubuntu2.1 python3-venv=3.12.3-0ubuntu2.1 ca-certificates=20260601~24.04.1 \
+    python3=3.12.3-0ubuntu2.1 python3-venv=3.12.3-0ubuntu2.1 ca-certificates=20261130ubuntu0.24.04.1 \
     && dpkg-query -W > /opt/feam-ubuntu-packages.txt && rm -rf /var/lib/apt/lists/*
 COPY requirements.lock /opt/feam/requirements.lock
 RUN python3 -m venv /opt/feam/venv && /opt/feam/venv/bin/pip install --no-cache-dir --require-hashes -r /opt/feam/requirements.lock
@@ -15,6 +15,7 @@ RUN chmod 0555 /opt/feam/workspace/scripts/tui_agent_stage1_demo.sh
 ENV PATH=/opt/feam/venv/bin:/usr/local/bin:/usr/bin:/bin \
     FEAM_EXECUTABLE=/usr/local/bin/feam FEAM_WORKSPACE=/opt/feam/workspace \
     FEAM_CACHE_DIR=/workspace/cache XDG_STATE_HOME=/workspace/state \
+    FEAM_SOURCE_CATALOGUE=/opt/feam/workspace/catalogue/aafc/catalogue.json \
     XDG_CONFIG_HOME=/workspace/config TERM=xterm-256color \
     PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN pip install --no-deps --no-build-isolation /opt/feam/workspace/python_sdk \

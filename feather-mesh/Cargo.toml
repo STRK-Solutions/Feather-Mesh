@@ -17,7 +17,7 @@ thiserror = "2.0.17"
 toml = "0.8.23"
 sha2 = "0.10.9"
 tiff = "0.10.3"
-parquet = { version = "60.0.0", default-features = false }
+parquet = { version = "60.0.0", default-features = false, features = ["snap", "zstd", "flate2-rust_backend", "lz4"] }
 ratatui = "0.29.0"
 crossterm = "0.28.1"
 futures-util = "0.3.31"

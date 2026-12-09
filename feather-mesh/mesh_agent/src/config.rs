@@ -187,6 +187,10 @@ impl AgentProfile {
                 "usage_policy",
                 "lineage",
                 "owner_team",
+                "table",
+                "raster",
+                "quality_evidence",
+                "local_observations",
             ]
             .contains(&field.as_str())
             {

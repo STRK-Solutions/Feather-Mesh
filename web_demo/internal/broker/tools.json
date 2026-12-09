@@ -342,7 +342,6 @@
         }
       },
       "required": [
-        "handle",
         "patch"
       ],
       "type": "object"
@@ -393,6 +392,285 @@
       "required": [
         "handle"
       ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "session.select",
+    "description": "Select exact versions from the current candidates. Interpret ordinary references using structured candidate positions, names and versions. If ambiguous, ask a choice by display name and version; never guess latest.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "selections": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "reference": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "version"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "selections"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "product.compare",
+    "description": "Compare two to four exact selected versions using manifest evidence. Reports declarations and differences, not a claim of scientific comparability. Select first; omit selections to reuse current choices.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "selections": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "reference": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reference",
+              "version"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "data.inspect",
+    "description": "Request a local consent screen for a bounded schema read, Parquet filter/projection/count/aggregate, or GeoTIFF window on the single selected version. Results stay local unless field policy permits disclosure. Never executes arbitrary code.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "inspection": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "operation": {
+                  "const": "schema"
+                }
+              },
+              "required": [
+                "operation"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "aggregate": {
+                  "enum": [
+                    "count",
+                    "sum",
+                    "mean",
+                    "min",
+                    "max"
+                  ]
+                },
+                "aggregate_column": {
+                  "type": "string"
+                },
+                "columns": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 32,
+                  "type": "array"
+                },
+                "filter": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq",
+                        "ne",
+                        "lt",
+                        "le",
+                        "gt",
+                        "ge"
+                      ]
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "op",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "limit": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "operation": {
+                  "const": "table"
+                }
+              },
+              "required": [
+                "operation",
+                "columns",
+                "limit"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "asset": {
+                  "type": "string"
+                },
+                "band": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "height": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "operation": {
+                  "const": "raster"
+                },
+                "width": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "x": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "y": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "operation",
+                "asset",
+                "band",
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "required": [
+        "inspection"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "product.example",
+    "description": "Generate a reproducible Polars or Rasterio example for the single selected version with verified field or band names. Private project paths render locally; generated code is labelled unexecuted.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "workflow.stage",
+    "description": "Open the local destination picker for the single selected exact version. The UI retains the version; no path or internal handle is needed from the user. Copy and overwrite require a later exact review.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "workflow.withdraw",
+    "description": "Open the local reason picker and withdrawal review for the selected exact version. No write occurs from this tool.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "publication.start",
+    "description": "Open local asset/draft selection, or continue the current draft. For updates select the previous exact version first. The application inspects assets locally; ask for unknown scientific/policy facts.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "table",
+            "raster"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "publication.review",
+    "description": "Request local validation of the current draft and a publication review. Missing or invalid facts leave the draft intact for correction. Never publishes without user confirmation.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    }
+  },
+  {
+    "name": "operation.status",
+    "description": "Read retained authoritative outcomes and receipts. With recover=true request local journal reconciliation without replaying writes.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "recover": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
       "type": "object"
     }
   }

@@ -358,6 +358,20 @@ The [peer contract](../docs/data_access_contract.md) defines confirmed requireme
 | `cargo test`  | Run tests                   |
 | `cargo clean` | Remove build artifacts      |
 
+### Continuous assistant workflows
+
+The hosted terminal opens the registered Catalog. Its Sources tab reads the bundled AAFC descriptive catalogue from `FEAM_SOURCE_CATALOGUE`. An explicit `--source-catalogue` selects a different file and opens Sources immediately.
+
+The [closed harness target](../docs/feather_mesh_harness_target.md) now has structured selections, scientific comparison/read tools, local destination and publication forms, and retained operation evidence. Read the [implementation and acceptance record](../docs/feather_mesh_harness_acceptance.md) for scope, bounds and the separate hosted gate. In Catalog, `S` stages, `W` withdraws and `i` requests local physical inspection; `P` starts local table asset/draft selection. In an operation review, `e` edits a destination or withdrawal reason before a fresh review. Existing commands remain available.
+
+Offline target verification (after the SDK/native-reader installation above):
+
+```sh
+cargo build -p mesh_cli --features agent-hosted
+cargo build -p mesh_core --example scientific_example
+python scripts/harness_target_walkthrough.py --output /tmp/feam-harness-target.json
+```
+
 ## Shared service ownership
 
 The [catalog service](mesh_core/src/services/catalog_service.rs) combines project-visible records. [Peer access](mesh_core/src/services/peer_access.rs) owns registration, inspection, routes, and resolution. Its [service modules](mesh_core/src/services/peer_access/) implement sealed releases, manifest I/O, scientific granules, staging recovery, workflow receipts, and audit. Interactive operations prepare and recheck a proposed mutation. The TUI collects confirmation. The operation journal records recovery state. The legacy registry service coordinates the SQLite repositories.

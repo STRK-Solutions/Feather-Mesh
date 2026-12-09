@@ -8,6 +8,7 @@ pub mod disclosure;
 pub mod evaluation;
 pub mod harness;
 pub mod provider;
+pub mod session;
 pub mod tools;
 
 pub use config::{AgentConfig, AgentProfile, ProfileError};

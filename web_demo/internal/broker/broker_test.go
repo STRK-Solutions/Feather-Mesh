@@ -103,7 +103,7 @@ func TestFixedRouteToolContractAndDisclosure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 11 || strings.Contains(string(out), "parallel_tool_calls") || strings.Contains(string(out), "unapproved") || strings.Contains(string(out), "/private") || strings.Contains(string(out), "payload") || strings.Contains(string(out), "me@example.com") {
+	if len(names) != len(ApprovedTools()) || strings.Contains(string(out), "parallel_tool_calls") || strings.Contains(string(out), "unapproved") || strings.Contains(string(out), "/private") || strings.Contains(string(out), "payload") || strings.Contains(string(out), "me@example.com") {
 		t.Fatal("unsafe outbound", string(out))
 	}
 	for _, fragment := range []string{`"only":["deepinfra/fp8"]`, `"allow_fallbacks":false`, `"data_collection":"deny"`, `"enabled":false`, `product://climate`} {

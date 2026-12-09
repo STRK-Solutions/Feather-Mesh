@@ -90,6 +90,20 @@ class HostedImageTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('native Linux amd64', result.stderr)
             self.assertFalse((directory / 'output').exists())
+            paths['feam'].write_bytes(elf)
+            result = subprocess.run(command, capture_output=True, text=True, umask=0o077)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = directory / 'output'
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o700)
+            workspace = output / 'feather-mesh'
+            catalogue = workspace / 'catalogue' / 'aafc'
+            for name in ('catalogue.json', 'agroclimate.manifest.json', 'calms.manifest.json', 'nasdi.manifest.json'):
+                self.assertEqual((catalogue / name).read_bytes(), (ROOT / 'web_demo/catalogue/aafc' / name).read_bytes())
+            for path in [workspace, *workspace.rglob('*')]:
+                if path.is_dir():
+                    self.assertEqual(path.stat().st_mode & 0o555, 0o555, str(path))
+                elif path.is_file():
+                    self.assertEqual(path.stat().st_mode & 0o444, 0o444, str(path))
 
 
 if __name__ == '__main__':

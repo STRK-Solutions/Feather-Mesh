@@ -1741,7 +1741,7 @@ pub fn raster_time_bounds(
     }
 }
 
-fn epsg_from_geo_keys(keys: &[u16]) -> Option<u16> {
+pub(crate) fn epsg_from_geo_keys(keys: &[u16]) -> Option<u16> {
     // GeoKeyDirectory entries are key id, TIFF tag location, count, value.
     let (entries, _) = keys.get(4..)?.as_chunks::<4>();
     [3072, 2048].into_iter().find_map(|key| {
@@ -2287,6 +2287,80 @@ pub fn parse_reference(value: &str) -> PeerResult<(String, &str)> {
     validate_namespace(namespace)?;
     validate_product_id(product_id)?;
     Ok((namespace.to_string(), product_id))
+}
+
+/// Locally selected draft assets may be inspected before scientific metadata is
+/// complete. This does not register files, invent semantics, or grant model access.
+pub fn inspect_draft_assets(
+    project: &Project,
+    draft: &serde_json::Value,
+) -> PeerResult<serde_json::Value> {
+    let assets: Vec<DeclaredAsset> = serde_json::from_value(draft["assets"].clone())?;
+    if assets.is_empty() || assets.len() > 100 {
+        return Err(validation("assets", "select 1..100 exact local assets"));
+    }
+    let root = project.serving_root()?;
+    let mut observations = Vec::new();
+    for asset in assets {
+        validate_relative_path(&asset.path, "assets.path")?;
+        let (_, path) = checked_asset_path(&root, &root, &asset.path)?;
+        let facts = match draft["data_kind"].as_str() {
+            Some("table") => {
+                let (columns, row_count, nullable) = inspect_parquet(&path)?;
+                serde_json::json!({"columns":columns,"row_count":row_count,"nullable":nullable})
+            }
+            Some("raster") => {
+                let mut decoder = Decoder::new(BufReader::new(File::open(&path)?))
+                    .map_err(|e| PeerError::GeoTiff(e.to_string()))?;
+                let (width, height) = decoder
+                    .dimensions()
+                    .map_err(|e| PeerError::GeoTiff(e.to_string()))?;
+                serde_json::json!({"width":width,"height":height,"geo_keys":decoder.get_tag_u16_vec(Tag::GeoKeyDirectoryTag).ok(),"pixel_scale":decoder.get_tag_f64_vec(Tag::ModelPixelScaleTag).ok(),"tiepoints":decoder.get_tag_f64_vec(Tag::ModelTiepointTag).ok(),"bands":decoder.get_tag_u32(Tag::SamplesPerPixel).unwrap_or(1)})
+            }
+            _ => return Err(validation("data_kind", "choose table or raster")),
+        };
+        observations.push(serde_json::json!({"id":asset.id,"size":fs::metadata(path)?.len(),"source":"local_inspection","result":facts}));
+    }
+    let mut missing = Vec::new();
+    for field in [
+        "product_id",
+        "name",
+        "version",
+        "description",
+        "intended_use",
+        "limitations",
+        "owner_team",
+        "producer",
+        "contact",
+        "usage_policy",
+        "classification",
+        "quality",
+    ] {
+        if draft[field].as_str().is_none_or(|s| s.trim().is_empty()) {
+            missing.push(field);
+        }
+    }
+    if draft["data_kind"] == "table" {
+        for field in ["column_meanings", "column_units"] {
+            if draft["table"][field]
+                .as_object()
+                .is_none_or(|m| m.is_empty())
+            {
+                missing.push(field);
+            }
+        }
+    } else if draft["raster"]["datetime"]
+        .as_str()
+        .is_none_or(|s| s.is_empty())
+        && draft["raster"]["start_datetime"]
+            .as_str()
+            .is_none_or(|s| s.is_empty())
+    {
+        missing.push("scientific_time");
+    }
+    Ok(
+        serde_json::json!({"source":"local_inspection","assets":observations,"missing_fields":missing,"scope":"physical facts only; producer must supply scientific semantics and policy; complete publication validation still required"}),
+    )
 }
 
 #[cfg(test)]

@@ -1,0 +1,31 @@
+{
+  "environment": "isolated_ubuntu_amd64_native_build",
+  "source_sha256": "e57b7c72e532af648c9a5f1f7ef5224d633ad722091ff832271866de2a821141",
+  "rust_version": "1.94.0",
+  "go_version": "1.27.1",
+  "rust_all_feature_tests_passed": 125,
+  "go_race_tests": "passed",
+  "go_vet": "passed",
+  "optimized_feam_build": "passed",
+  "broker_and_adapter_builds": "passed",
+  "binary_sha256": {
+    "feam": "f0400b9d6a4e761fc3aca5fcaa641f806a35a298cb091e29994fa2faf9b1c470",
+    "broker": "ce040c8c40cd7fe838274b258d16da0a56834c4859a43fed2029d3ddbc88375d",
+    "model-adapter": "eea5b5b2b9e6ee819456a2697c59ecc4b0e2a252ec336b41e4f80cb29ac0f45d"
+  },
+  "local_artifact_archive_sha256": "6e88a1c3dd083adedff088ab859a597aecd75f082c5dd766b1661aca8a72b47b",
+  "download_verified": true,
+  "live_services_after_build": {
+    "gateway": "active",
+    "controller": "active",
+    "broker": "active",
+    "collector": "active"
+  },
+  "target_deployed": false,
+  "hosted_browser_acceptance": "not_run",
+  "external_model_requests": 0,
+  "paid_cost_usd": 0,
+  "terminal_image": "built_and_verified_separately",
+  "scope": "A new owned build directory; no deployment, service restart, allocation change or inference.",
+  "image_evidence": "image-verification.json"
+}

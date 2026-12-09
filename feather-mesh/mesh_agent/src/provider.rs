@@ -1270,10 +1270,13 @@ impl ModelProvider for ReplayProvider {
             .rev()
             .filter_map(|m| m.content.as_str())
             .find_map(|s| {
-                s.split_once("Locally selected handles for this session: ")
-                    .and_then(|(_, handles)| {
-                        serde_json::from_str::<serde_json::Value>(handles).ok()
-                    })
+                s.lines().find_map(|line| {
+                    line.strip_prefix("Structured local task state: ")
+                        .or_else(|| {
+                            line.strip_prefix("Locally selected handles for this session: ")
+                        })
+                        .and_then(|handles| serde_json::from_str::<serde_json::Value>(handles).ok())
+                })
             });
         for event in &mut events {
             if let ProviderEvent::ToolCall(call) = event
