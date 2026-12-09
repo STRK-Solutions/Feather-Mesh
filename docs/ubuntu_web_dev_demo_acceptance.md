@@ -113,6 +113,12 @@ Four cumulative two-product jobs promoted eight Ottawa-area AAFC drought and soi
 
 A Mac run converted six pinned source ZIPs (30 members) to single-band EPSG:4326 GeoTIFFs. The six product families retained nodata, value domains, Ottawa-area bounds and distinct week-44 or 2006–2025 climatology intervals. The disposable local manifest, SDK integrity checks, known Rasterio windows and loopback STAC search passed. The production pipeline refused admission before fetching because free disk was below its 20 GiB floor. Three Ubuntu job templates still require a current parent digest, candidate approval, promotion and grants. [Scientific hashes and reader results](evaluations/web-demo/calms-week44-mac-real-source-readers.json) · [Dated local record](https://github.com/STRK-Solutions/Feather-Mesh/blob/08d121c55419cfcf5ce01d5d8b7c1a7fcc0873ee/docs/evaluations/web-demo/calms-week44-local-evidence.md)
 
+## Documentation portal on December 9, 2026
+
+The operator installed the verified main-branch documentation artifact and restarted the gateway. All six service health checks passed afterward. The five other service processes and the running container were preserved. The controller still reported one running workspace and six stopped. [Initial main build](https://github.com/STRK-Solutions/Feather-Mesh/actions/runs/48393756703) · [Implementation](https://github.com/STRK-Solutions/Feather-Mesh/pull/76)
+
+The bundle included 29 canonical guides and four downloads. The build checked rendered links, fragments and the per-file inventory. Chromium tested dashboard navigation, the Ottawa deep link, SDK search, the PDF and mobile navigation through the real gateway handler with a synthetic stopped-workspace participant. On the live portal, signed-out requests for the docs home, SDK page and PDF each returned a Cloudflare Access challenge. The publisher verified the artifact and file hashes on Ubuntu. Developers select each release explicitly over SSH. [Documentation and operator commands](../demo_site/README.md)
+
 ## Open and deferred delivery gates
 
 | Gate | Recorded outcome or evidence still needed |
