@@ -2,36 +2,58 @@ name: Documentation site
 
 on:
   push:
-    branches: ["main"]
-    paths:
-      - "demo_site/**"
-      - ".github/workflows/docs-site.yml"
+    branches: [main]
   pull_request:
-    branches: ["main"]
-    paths:
-      - "demo_site/**"
-      - ".github/workflows/docs-site.yml"
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.classify.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          result=$(python3 demo_site/changes.py "$EVENT" "$BASE" "$HEAD")
+          echo "build=$result" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
-      - name: Install documentation dependencies
-        run: python -m pip install -r demo_site/requirements.txt
-
-      - name: Build static documentation site
-        run: python -m mkdocs build --strict --config-file demo_site/mkdocs.yml
-
+          python-version: '3.13'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: web_demo/go.mod
+          cache-dependency-path: web_demo/go.sum
+      - name: Install documentation and browser tools
+        run: |
+          python -m pip install -r demo_site/requirements.txt playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Build and validate the publication
+        run: |
+          python demo_site/build.py
+          python -m unittest discover -s demo_site -p 'test_*.py' -v
+      - name: Exercise the portal in a desktop and mobile browser
+        working-directory: web_demo
+        env:
+          FEAM_DOCS_BROWSER_SITE: ${{ github.workspace }}/demo_site/site
+        run: go test -race ./internal/gateway -run 'TestDocumentationAccess|TestPortalDocumentationBrowser'
       - uses: actions/upload-artifact@v4
         with:
           name: feather-mesh-doc-site

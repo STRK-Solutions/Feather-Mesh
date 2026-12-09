@@ -1,0 +1,36 @@
+---
+- name: Install the operator-invoked portal documentation publisher
+  hosts: demo
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the documentation publishing identity
+      ansible.builtin.user:
+        name: feam-docs
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the documentation release store
+      ansible.builtin.file:
+        path: /opt/feam/docs
+        state: directory
+        owner: feam-docs
+        group: root
+        mode: "0755"
+
+    - name: Create the helper directory
+      ansible.builtin.file:
+        path: /usr/local/libexec
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the documentation publisher
+      ansible.builtin.copy:
+        src: ../../../demo_site/publisher.py
+        dest: /usr/local/libexec/feam-docs-publisher
+        owner: root
+        group: root
+        mode: "0755"

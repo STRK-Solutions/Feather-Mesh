@@ -1,0 +1,52 @@
+{
+  "sections": {
+    "Start here": {
+      "demo_site/docs/index.md": "index",
+      "README.md": "project",
+      "web_demo/README.md": "demo/ottawa",
+      "web_demo/catalogue/aafc/README.md": "demo/catalogue"
+    },
+    "Use Feather Mesh": {
+      "feather-mesh/README.md": "cli",
+      "feather-mesh/python_sdk/README.md": "python",
+      "docs/data_access_contract.md": "contracts/peer-access",
+      "docs/releases/v0.2.0.md": "releases/v0.2.0"
+    },
+    "HPC": {
+      "infra/hpc/README.md": "hpc/install",
+      "infra/hpc/PILOT.md": "hpc/pilot"
+    },
+    "Demo architecture and operations": {
+      "docs/ubuntu_web_dev_demo_contract.md": "demo/contract",
+      "docs/ubuntu_web_dev_demo_acceptance.md": "demo/acceptance",
+      "web_demo/BROKER.md": "demo/broker",
+      "web_demo/COLLECTOR.md": "demo/collector",
+      "web_demo/IDENTITY.md": "demo/identity",
+      "web_demo/PIPELINE.md": "demo/pipeline",
+      "web_demo/RECOVERY.md": "demo/recovery",
+      "infra/demo/README.md": "operations/guide",
+      "infra/demo/BROWSER_ACCESS.md": "operations/browser",
+      "infra/demo/PROVISIONING.md": "operations/provisioning",
+      "infra/demo/SITE_LIFECYCLE.md": "operations/lifecycle",
+      "infra/demo/terraform/README.md": "operations/terraform"
+    },
+    "Contribute": {
+      "AGENTS.md": "contribute/agent-guide",
+      "demo_site/docs/agent-context.md": "agent-context",
+      "demo_site/README.md": "contribute/docs",
+      ".codex/skills/feam-agent-context-maintainer/SKILL.md": "contribute/feam-agent-context-maintainer",
+      ".codex/skills/feam-cli-contract/SKILL.md": "contribute/feam-cli-contract",
+      ".codex/skills/feam-peer-data-access/SKILL.md": "contribute/feam-peer-data-access",
+      ".codex/skills/feam-rust-workflow/SKILL.md": "contribute/feam-rust-workflow"
+    }
+  },
+  "downloads": {
+    "Feather_Mesh_PDD_Revised.pdf": "downloads/product-definition.pdf",
+    "diagrams/Registry Schema V2.png": "downloads/registry-schema.png",
+    "imgs/logo.png": "media/logo.png",
+    "imgs/logo_no_text.png": "media/logo-symbol.png"
+  },
+  "excluded": {
+    "feather-mesh/graphify-out/graph.html": "Generated interactive code analysis. Recreate from source for developer use."
+  }
+}

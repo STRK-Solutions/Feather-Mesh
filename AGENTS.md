@@ -28,9 +28,7 @@ The [web contract](docs/ubuntu_web_dev_demo_contract.md) defines service ownersh
 
 Run `python infra/demo/scripts/check.py` from the root after installing the locked environment. From `web_demo/`, use the pinned Go version for `go test -race ./...`, `go vet ./...`, and `go build -trimpath ./cmd/...`.
 
-The standalone static [FEAM documentation site](demo_site/README.md) provides
-the human overview and model-readable [agent context](demo_site/docs/agent-context.md).
-The documentation workflow builds it as a downloadable artifact.
+Build the [portal documentation](demo_site/README.md) with `python demo_site/build.py` after installing `demo_site/requirements.txt`. CI validates documentation changes. Developers deploy a successful main build explicitly over SSH.
 
 ## Validation
 
